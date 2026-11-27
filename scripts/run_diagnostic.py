@@ -53,8 +53,12 @@ for p in (ROOT, ROOT / "src"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from src.config_paths import project_root_for, resolve_config_paths, resolve_path  # noqa: E402
+from src.config_paths import (default_checkpoint_paths, project_root_for,  # noqa: E402
+                              resolve_config_paths, resolve_path)
 from src.feature_capture import LlavaFeatureCapture  # noqa: E402
+# Same import path as before the move (the top-level ``loss_estimator`` module on sys.path), so the
+# estimator's classes are the ones the other scripts and tests use.  Also used as rd.load_loss_estimator.
+from loss_estimator import load_loss_estimator  # noqa: E402
 from src.vqa_eval import GENERATION, answer_strings, any_match, build_prompt, vqa_acc  # noqa: E402
 
 logger = logging.getLogger("run_diagnostic")
@@ -92,14 +96,13 @@ def resolve_run_paths(args: argparse.Namespace, cfg: dict, config_path: str) -> 
     root = project_root_for(config_path)
     rc = resolve_config_paths(cfg, root)
     data = rc.get("data", {})
-    ckpt_dir = os.path.join(rc.get("checkpoints_dir") or str(root / "checkpoints"),
-                            str(cfg.get("training", {}).get("run_name", "recon")))
+    default_ckpt, default_norm_stats = default_checkpoint_paths(cfg, root)
     cli = lambda v: str(Path(v).resolve()) if v else None  # noqa: E731
     return {
         "root": str(root),
         "output_dir": cli(args.output_dir) or rc.get("output_dir") or str(root / "results" / "stage1_diagnostic"),
-        "recon_checkpoint": cli(args.recon_checkpoint) or os.path.join(ckpt_dir, "best.pt"),
-        "norm_stats": cli(args.norm_stats) or os.path.join(ckpt_dir, "norm_stats.pt"),
+        "recon_checkpoint": cli(args.recon_checkpoint) or default_ckpt,
+        "norm_stats": cli(args.norm_stats) or default_norm_stats,
         "vizwiz_questions": data.get("vizwiz_questions") or resolve_path("data/vizwiz/val.json", root),
         "vizwiz_images": data.get("vizwiz_images") or resolve_path("data/vizwiz/val", root),
         "norm_calibration": (rc.get("loss") or {}).get("norm_calibration"),
@@ -162,24 +165,6 @@ def llava_answer(model, processor, image, question: str, device: torch.device) -
     with torch.no_grad():
         out = model.generate(**inp, **GENERATION)
     return processor.decode(out[0, inp["input_ids"].shape[1]:], skip_special_tokens=True).strip()
-
-
-def load_loss_estimator(recon_ckpt: str, norm_stats_path: str, cfg: dict, device: torch.device,
-                        require_fingerprint: bool = False, norm_calibration: Optional[str] = None):
-    """g_phi + its NormStats (verified to belong together) -> LossEstimator."""
-    from loss_estimator import (LossEstimator, NormStats, apply_norm_calibration,
-                                build_recon_net_from_config, check_norm_stats_pairing)
-
-    ns = NormStats.load(norm_stats_path)
-    net = build_recon_net_from_config(cfg, d_in=ns.T_mean.shape[0], d_out=ns.E_mean.shape[0])
-    net.load_state_dict(torch.load(recon_ckpt, map_location="cpu", weights_only=True))
-    check_norm_stats_pairing(ns, net, require_meta=require_fingerprint)
-    ns = apply_norm_calibration(ns, norm_calibration)
-    net.to(device).eval()
-    distance = cfg.get("loss", {}).get("distance", "mse")
-    logger.info("g_phi %s (%s params) | distance=%s | p5=%.4f p95=%.4f", net.depth,
-                f"{net.param_count():,}", distance, ns.L_p5, ns.L_p95)
-    return LossEstimator(net, ns, distance=distance)
 
 
 # ---------------------------------------------------------------------------
