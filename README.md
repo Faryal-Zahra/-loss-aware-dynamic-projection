@@ -116,6 +116,7 @@ The zip also holds both configs, a `README.txt` and `SHA256SUMS.txt`
 | `src/loss_estimator.py` | `ReconstructionNet` (g_φ), `LossEstimator`, `NormStats`, `ShardedPatchLoader`, `ReconstructionTrainer` |
 | `src/relevance_scorer.py` | `CLIPRelevanceScorer` (default) and `LLMEmbeddingRelevanceScorer` (ablation) |
 | `src/normaliser.py`, `src/priority_module.py` | Score normalisation and priority combination |
+| `src/score_engine.py` | `ScoreEngine`: composes `LossEstimator`, `CLIPRelevanceScorer`, `Normaliser` and `PriorityModule` into per-patch `L`, `R`, `L̄`, `R̄`, `S` (CLIP scorer on the CPU by default); no token selection |
 | `src/diagnostics/knor.py` | KNOR neighbourhood diagnostic and loss–error correlation |
 | `scripts/` | Command-line entry points (below) |
 | `tests/` | Unit tests (pytest) |

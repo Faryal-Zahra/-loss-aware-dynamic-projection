@@ -530,6 +530,29 @@ class LossEstimator:
         return L_bar  # (N,)
 
 
+def load_loss_estimator(recon_ckpt: str, norm_stats_path: str, cfg: dict, device,
+                        require_fingerprint: bool = False,
+                        norm_calibration: Optional[str] = None) -> "LossEstimator":
+    """g_phi + its NormStats (verified to belong together) -> LossEstimator.
+
+    ``cfg["loss"]`` selects the architecture (see ``build_recon_net_from_config``)
+    and the distance; the network dimensions come from the NormStats.  The
+    optional ``norm_calibration`` JSON replaces only the robust p5/p95 range.
+    Shared by ``scripts/run_diagnostic.py`` and ``src/score_engine.py``.
+    """
+    ns = NormStats.load(norm_stats_path)
+    net = build_recon_net_from_config(cfg, d_in=ns.T_mean.shape[0], d_out=ns.E_mean.shape[0])
+    net.load_state_dict(torch.load(recon_ckpt, map_location="cpu", weights_only=True))
+    check_norm_stats_pairing(ns, net, require_meta=require_fingerprint)
+    ns = apply_norm_calibration(ns, norm_calibration)
+    net.to(device).eval()
+    distance = (cfg.get("loss") or {}).get("distance")
+    distance = "mse" if distance is None else distance
+    logger.info("g_phi %s (%s params) | distance=%s | p5=%.4f p95=%.4f", net.depth,
+                f"{net.param_count():,}", distance, ns.L_p5, ns.L_p95)
+    return LossEstimator(net, ns, distance=distance)
+
+
 # ---------------------------------------------------------------------------
 # 4.  PatchDataset
 # ---------------------------------------------------------------------------

@@ -14,8 +14,9 @@ kept as they are.  Paths given on the command line are the caller's concern
 from __future__ import annotations
 
 import copy
+import os
 from pathlib import Path
-from typing import Optional, Union
+from typing import Optional, Tuple, Union
 
 PathLike = Union[str, Path]
 
@@ -54,3 +55,19 @@ def resolve_config_paths(cfg: dict, root: PathLike) -> dict:
         if isinstance(holder, dict) and key in holder:
             holder[key] = resolve_path(holder[key], root)
     return out
+
+
+def _none_to(value, default):
+    return default if value is None else value
+
+
+def default_checkpoint_paths(cfg: dict, root: PathLike) -> Tuple[str, str]:
+    """``(best.pt, norm_stats.pt)`` of the g_phi run the config names.
+
+    ``<checkpoints_dir>/<training.run_name>/`` with ``checkpoints_dir`` defaulting
+    to ``<root>/checkpoints`` and ``run_name`` to ``recon`` (the trainer's defaults).
+    """
+    rc = resolve_config_paths(cfg, root)
+    ckpt_dir = os.path.join(rc.get("checkpoints_dir") or str(Path(root) / "checkpoints"),
+                            str(_none_to((cfg.get("training") or {}).get("run_name"), "recon")))
+    return os.path.join(ckpt_dir, "best.pt"), os.path.join(ckpt_dir, "norm_stats.pt")
