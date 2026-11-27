@@ -3,7 +3,8 @@ experiment: ladp_llava_vizwiz_stage1_full_coco_mlp3_paper
 # TARGET RUN (FYP-2): g_phi trained as in Lost in Embeddings (arXiv 2509.11986;
 # code lyan62/vlm-info-loss, scripts/reconstruct_embeddings_parallel.py) on the
 # FULL COCO 2017 train set (118,287 images, all 576 patches per image).
-# Deliberate deviations are marked DEVIATION.
+# Training settings: see the comments in the training: block (strictly the official script).
+# Remaining deviations are marked DEVIATION.
 # Other configs:  configs/pilot_mlp3_small.yaml  (FYP-1 pilot, 10k, mlp3_small, Adam)
 #                 configs/paper_10k_mlp3_paper.yaml (paper setup on the pilot's 10k images)
 
@@ -46,28 +47,38 @@ priority:
   beta: 0.5
 
 training:
+  # Settings follow the official script scripts/reconstruct_embeddings_parallel.py
+  # (lyan62/vlm-info-loss, commit 108da1fa) with --model_type mlp --num_layers 3
+  # --batch_size 64 --epochs 30 --lr 1e-4 --normalize (README values).  The paper text
+  # says "total batch size of 128"; set batch_size: 73728 / files_per_shard: 128 for that.
   run_name: recon_full_mlp3_paper   # checkpoints go to <checkpoints_dir>/<run_name>/
-  epochs: 30
-  lr: 1.0e-4
-  batch_size: 73728          # = 128 images x 576 patches (source: "total batch size of 128",
-                             # one item = one image). DEVIATION: the source code also
-                             # accumulates 4 micro-batches per optimiser step; we do not.
-  files_per_shard: 128       # one shard = one batch of 128 whole images
-  optimizer: adamw           # adam | adamw
-  weight_decay: null         # null = torch default (AdamW 0.01, as in the source)
-  scheduler: warmup_cosine   # none | warmup_cosine
-  warmup_steps: 2000         # source value; ~7.6% of 26,340 steps for 30 epochs here
+  epochs: 30                 # script/README: 30
+  lr: 1.0e-4                 # README / paper: 1e-4 (the script's CLI default is 3e-4)
+  batch_size: 36864          # = 64 images x 576 patches (script: --batch_size 64 = global batch in
+                             # images, one dataset item = one image)
+  files_per_shard: 64        # one shard = one micro-batch of 64 whole images
+  grad_accum_steps: 4        # script: accumulation_steps = 4 -> effective batch 256 images
+  grad_accum_remainder: drop # script: gradients of an incomplete last group are discarded
+  mixed_precision: true      # script: autocast fp16 + GradScaler (needs CUDA)
+  optimizer: adamw           # script: optim.AdamW(lr)
+  weight_decay: null         # null = torch default 0.01, as in the script
+  scheduler: warmup_cosine   # script: SequentialLR(LambdaLR warm-up, CosineAnnealingLR)
+  warmup_steps: 2000         # script: config.warmup_steps = 2000 (optimiser steps, ~18% of 11,070)
   warmup_ratio: null         # set (e.g. 0.05) to override warmup_steps for small runs
-  min_lr_ratio: 0.01         # cosine decays to 1% of lr (source: eta_min = 0.01 * lr)
-  grad_clip: 1.0             # max grad norm; null = off
-  loss_reduction: mean       # mean = nn.MSELoss() as in the source
-  patience: 10               # early stopping (source: 10)
-  min_delta: 1.0e-3          # improvement must exceed this (source: 1e-3)
-  seed: 42
+  min_lr_ratio: 0.01         # script: eta_min = 0.01 * lr
+  lr_schedule_horizon: micro_batches   # script: T_max = epochs x len(train_loader) - warmup counts
+                             # micro-batches while the scheduler steps once per 4 of them, so the
+                             # cosine is only ~21% traversed (final lr ~0.9 x peak).  Set
+                             # optimizer_steps for a cosine that really decays to min_lr_ratio.
+  grad_clip: 1.0             # script: clip_grad_norm_(max_norm=1.0)
+  loss_reduction: mean       # script: nn.MSELoss()
+  patience: 10               # script: patience = 10
+  min_delta: 1.0e-3          # script: min_delta = 1e-3
+  seed: 42                   # script default
   num_workers: 4
-  val_fraction: 0.05         # DEVIATION: source splits 80/20; both split BY IMAGE
-  fixed_val_images: configs/splits/coco_pilot_val500.json   # pilot's 500 val images stay in val
-                             # and are also scored separately (val_ref_loss) for comparison
+  val_fraction: 0.2          # script: random 80/20 split by image (int(0.8 * N) train)
+  fixed_val_images: configs/splits/coco_pilot_val500.json   # DEVIATION: the pilot's 500 val images
+                             # are pinned in val (and scored separately as val_ref_loss)
 
 strategy:
   name: hard_threshold

@@ -176,6 +176,7 @@ class TestF1CacheCompleteness:
         assert cfg["data"]["expected_images"] == COCO_TRAIN2017_IMAGES
         cfg["checkpoints_dir"] = str(tmp_path / "ck")           # never the real checkpoints
         cfg["training"]["fixed_val_images"] = None
+        cfg["training"]["mixed_precision"] = False              # needs CUDA; irrelevant to this check
         t = ReconstructionTrainer(ReconstructionNet(depth="mlp3_paper"), cfg, device="cpu")
         with pytest.raises(RuntimeError):
             t.fit(str(cache))
@@ -563,6 +564,7 @@ def test_f9_real_target_configs_set_every_training_key(caplog):
             continue
         cfg = yaml.safe_load(p.read_text())
         cfg["checkpoints_dir"] = "unused"
+        cfg["training"]["mixed_precision"] = False              # CPU test: AMP needs CUDA
         caplog.clear()
         with caplog.at_level(logging.WARNING, logger="loss_estimator"):
             ReconstructionTrainer(ReconstructionNet(d_in=DT, d_out=DV, hidden_dim=48, depth="mlp2"),

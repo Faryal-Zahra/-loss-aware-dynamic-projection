@@ -810,6 +810,37 @@ class ReconstructionTrainer:
         gc = training_cfg.get("grad_clip")
         self.grad_clip = None if gc in (None, 0, "none") else float(gc)
         self.min_delta = float(training_cfg.get("min_delta", 0.0))
+        # Micro-batches whose gradients are summed before one optimiser step.
+        # 1 = original behaviour.  The paper's training code uses 4 (effective
+        # batch = batch_size x grad_accum_steps patches).  The lr schedule and
+        # all step counts are in optimiser steps.
+        self.grad_accum_steps = int(training_cfg.get("grad_accum_steps", 1))
+        if self.grad_accum_steps < 1:
+            raise ValueError(f"training.grad_accum_steps must be >= 1; got {self.grad_accum_steps}")
+        # What to do with a final group of fewer than grad_accum_steps micro-batches:
+        # "step" = take an optimiser step with it (default); "drop" = discard its
+        # gradients and take no step, as the official Lost in Embeddings script does.
+        self.grad_accum_remainder = str(training_cfg.get("grad_accum_remainder", "step")).lower()
+        if self.grad_accum_remainder not in ("step", "drop"):
+            raise ValueError("training.grad_accum_remainder must be 'step' or 'drop'; "
+                             f"got {self.grad_accum_remainder!r}")
+        # Length of the cosine in the lr schedule.  "optimizer_steps" (default): the
+        # cosine ends at the last optimiser step.  "micro_batches": the official script
+        # sets T_max from the number of micro-batches, although its scheduler steps once
+        # per grad_accum_steps micro-batches, so the cosine is only partly traversed.
+        self.lr_schedule_horizon = str(training_cfg.get("lr_schedule_horizon", "optimizer_steps")).lower()
+        if self.lr_schedule_horizon not in ("optimizer_steps", "micro_batches"):
+            raise ValueError("training.lr_schedule_horizon must be 'optimizer_steps' or "
+                             f"'micro_batches'; got {self.lr_schedule_horizon!r}")
+        # fp16 autocast + GradScaler (the official script's setting); CUDA only.
+        self.mixed_precision = bool(training_cfg.get("mixed_precision", False))
+        if self.mixed_precision and self.device.type != "cuda":
+            raise ValueError("training.mixed_precision needs a CUDA device (fp16 autocast + GradScaler); "
+                             f"the trainer device is {self.device}.")
+        try:
+            self._scaler = torch.amp.GradScaler("cuda", enabled=self.mixed_precision)
+        except (AttributeError, TypeError):      # torch < 2.3
+            self._scaler = torch.cuda.amp.GradScaler(enabled=self.mixed_precision)
         self.loss_reduction = str(training_cfg.get("loss_reduction", "sum")).lower()
         if self.loss_reduction not in ("sum", "mean"):
             raise ValueError(f"training.loss_reduction must be 'sum' or 'mean'; got {self.loss_reduction!r}")
@@ -1071,6 +1102,7 @@ class ReconstructionTrainer:
         return None
 
     _RESUME_STRICT = ("split_fp", "n_train_files", "n_val_files", "n_train_patches", "batch_size",
+                      "grad_accum_steps", "grad_accum_remainder", "lr_schedule_horizon", "mixed_precision",
                       "files_per_shard", "steps_per_epoch", "depth", "param_count", "optimizer",
                       "weight_decay", "lr", "scheduler", "warmup_config", "min_lr_ratio",
                       "grad_clip", "loss_reduction")
@@ -1279,17 +1311,29 @@ class ReconstructionTrainer:
             steps_per_epoch = math.ceil(n_train / self.batch_size)
             logger.warning("Cached files hold different numbers of patches; steps/epoch (%d) is "
                            "an estimate and the lr schedule may end early or late.", steps_per_epoch)
+        # With gradient accumulation one optimiser step uses grad_accum_steps
+        # micro-batches (the last step of an epoch may use fewer).
+        micro_per_epoch = steps_per_epoch
+        if self.grad_accum_remainder == "drop":
+            steps_per_epoch = micro_per_epoch // self.grad_accum_steps
+            if steps_per_epoch < 1:
+                raise ValueError(f"grad_accum_steps={self.grad_accum_steps} exceeds the {micro_per_epoch} "
+                                 "micro-batches of an epoch (grad_accum_remainder='drop').")
+        else:
+            steps_per_epoch = math.ceil(micro_per_epoch / self.grad_accum_steps)
         total_steps = self.epochs * steps_per_epoch
+        # horizon of the lr cosine (see lr_schedule_horizon)
+        lr_total = self.epochs * micro_per_epoch if self.lr_schedule_horizon == "micro_batches" else total_steps
         if self.warmup_ratio is not None:
             self.warmup_steps = int(round(self.warmup_ratio * total_steps))
-        schedule = {"warmup_steps": max(0, self.warmup_steps), "total_steps": int(total_steps),
+        schedule = {"warmup_steps": max(0, self.warmup_steps), "total_steps": int(lr_total),
                     "rebase_step": None, "rebase_factor": None}
         if ckpt_full and self.scheduler_name != "none" and ckpt.get("scheduler") is not None:
             # continue the checkpoint's lr curve (handles epoch extensions, R1)
-            schedule = self._resume_schedule(ckpt, total_steps, schedule)
+            schedule = self._resume_schedule(ckpt, lr_total, schedule)
             self.warmup_steps = int(schedule["warmup_steps"])
         self._schedule = schedule
-        self._scheduler = self._make_scheduler(optimiser, total_steps, schedule=schedule)
+        self._scheduler = self._make_scheduler(optimiser, lr_total, schedule=schedule)
         logger.info(
             "Optimiser=%s lr=%.2e wd=%s | grad_clip=%s | patience=%d min_delta=%g",
             self.optimizer_name, self.lr,
@@ -1297,11 +1341,16 @@ class ReconstructionTrainer:
             self.grad_clip, self.patience, self.min_delta,
         )
         logger.info(
-            "Batch=%d patches (%.1f images) | steps/epoch=%d | total steps=%d (%d epochs) | "
-            "scheduler=%s warmup=%d steps (%.1f%% of total) min_lr_ratio=%.3f",
-            self.batch_size, self.batch_size / 576, steps_per_epoch, total_steps, self.epochs,
+            "Batch=%d patches (%.1f images) x grad_accum=%d = effective %d patches (%.1f images) | "
+            "steps/epoch=%d | total steps=%d (%d epochs) | "
+            "scheduler=%s warmup=%d steps (%.1f%% of total) min_lr_ratio=%.3f | "
+            "accum remainder=%s | lr horizon=%s (%d) | mixed_precision=%s",
+            self.batch_size, self.batch_size / 576, self.grad_accum_steps,
+            self.batch_size * self.grad_accum_steps, self.batch_size * self.grad_accum_steps / 576,
+            steps_per_epoch, total_steps, self.epochs,
             self.scheduler_name, self.warmup_steps,
             100.0 * self.warmup_steps / max(1, total_steps), self.min_lr_ratio,
+            self.grad_accum_remainder, self.lr_schedule_horizon, lr_total, self.mixed_precision,
         )
         if self.scheduler_name != "none" and self.warmup_steps > 0.10 * total_steps:
             logger.warning("Warm-up is %.0f%% of all steps (> 10%%). For small runs set "
@@ -1318,6 +1367,9 @@ class ReconstructionTrainer:
             "split_fp": self._fingerprint_names(train_files, ["|"], val_files),
             "n_train_files": len(train_files), "n_val_files": len(val_files),
             "n_train_patches": int(n_train), "batch_size": self.batch_size,
+            "grad_accum_steps": self.grad_accum_steps,
+            "grad_accum_remainder": self.grad_accum_remainder,
+            "lr_schedule_horizon": self.lr_schedule_horizon, "mixed_precision": self.mixed_precision,
             "files_per_shard": files_per_shard, "steps_per_epoch": int(steps_per_epoch),
             "depth": getattr(self.recon_net, "depth", type(self.recon_net).__name__),
             "param_count": sum(p.numel() for p in self.recon_net.parameters() if p.requires_grad),
@@ -1342,6 +1394,8 @@ class ReconstructionTrainer:
                 self._check_resume_compat(ckpt.get("run_info"), run_info)
                 self.recon_net.load_state_dict(ckpt["model"])
                 optimiser.load_state_dict(ckpt["optimizer"])
+                if self.mixed_precision and ckpt.get("scaler"):
+                    self._scaler.load_state_dict(ckpt["scaler"])
                 start_epoch    = int(ckpt["epoch"]) + 1
                 best_val_loss  = float(ckpt["best_val_loss"])
                 patience_count = int(ckpt["patience_count"])
@@ -1355,7 +1409,7 @@ class ReconstructionTrainer:
                         self._scheduler.load_state_dict(ckpt["scheduler"])
                     else:
                         done = (start_epoch - 1) * steps_per_epoch
-                        self._scheduler = self._make_scheduler(optimiser, total_steps, last_step=done)
+                        self._scheduler = self._make_scheduler(optimiser, lr_total, last_step=done)
                         logger.warning("Checkpoint has no scheduler state: lr schedule fast-forwarded "
                                        "to step %d (lr=%.3e).", done, optimiser.param_groups[0]["lr"])
                 if "history" in ckpt:
@@ -1377,7 +1431,7 @@ class ReconstructionTrainer:
                     # Do not replay the warm-up: continue the schedule where
                     # epoch start_epoch-1 ended.
                     done = (start_epoch - 1) * steps_per_epoch
-                    self._scheduler = self._make_scheduler(optimiser, total_steps, last_step=done)
+                    self._scheduler = self._make_scheduler(optimiser, lr_total, last_step=done)
                     logger.warning("lr schedule fast-forwarded to step %d of %d (lr=%.3e).",
                                    done, total_steps, optimiser.param_groups[0]["lr"])
             # best.pt must exist in this run's folder AND hold this run's best
@@ -1467,6 +1521,7 @@ class ReconstructionTrainer:
                 {
                     "model": self.recon_net.state_dict(),
                     "optimizer": optimiser.state_dict(),
+                    "scaler": self._scaler.state_dict() if self.mixed_precision else None,
                     "scheduler": None if self._scheduler is None else self._scheduler.state_dict(),
                     "epoch": epoch,
                     "best_val_loss": best_val_loss,
@@ -1569,6 +1624,16 @@ class ReconstructionTrainer:
         """
         Run one training epoch.
 
+        Gradients of ``grad_accum_steps`` consecutive micro-batches are
+        accumulated before each optimiser step (1 = a step per batch, as in
+        the original trainer).  With ``loss_reduction="mean"`` each micro-batch
+        loss is divided by ``grad_accum_steps`` so the accumulated gradient is
+        the mean over the group; with ``"sum"`` the gradients are summed, as
+        a single larger summed batch would give.  A final incomplete group at
+        the end of the epoch is stepped too (never dropped), rescaled by its
+        actual size.  Gradient clipping and the lr scheduler act once per
+        optimiser step.
+
         Returns
         -------
         mean_loss : float  average MSE loss over all patches in this epoch
@@ -1577,29 +1642,55 @@ class ReconstructionTrainer:
         total_loss = 0.0
         total_n    = 0
         steps      = 0
+        accum      = self.grad_accum_steps
+        pending    = 0       # micro-batches accumulated since the last step
+
+        def _step() -> None:
+            nonlocal steps, pending
+            if self.loss_reduction == "mean" and pending != accum:
+                # last, smaller group: its gradient was scaled by 1/accum
+                for prm in self.recon_net.parameters():
+                    if prm.grad is not None:
+                        prm.grad.mul_(accum / pending)
+            self._scaler.unscale_(optimiser)          # no-op without mixed precision
+            if self.grad_clip is not None:
+                torch.nn.utils.clip_grad_norm_(self.recon_net.parameters(), self.grad_clip)
+            self._scaler.step(optimiser)              # = optimiser.step() without mixed precision
+            self._scaler.update()
+            if self._scheduler is not None:
+                self._scheduler.step()
+            steps += 1
+            pending = 0
 
         for e_batch, t_batch in loader:
             e_batch = e_batch.float()
             t_batch = t_batch.float()
             E_std, T_std = self._standardise(e_batch, t_batch)
 
-            E_hat = self.recon_net(T_std)                     # (B, dv)
-            # "sum" = original LADP objective; "mean" = nn.MSELoss() as in the
-            # source (matters for grad clipping, whose threshold is absolute).
-            loss  = F.mse_loss(E_hat, E_std, reduction=self.loss_reduction)
+            with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=self.mixed_precision):
+                E_hat = self.recon_net(T_std)                 # (B, dv)
+                # "sum" = original LADP objective; "mean" = nn.MSELoss() as in the
+                # source (matters for grad clipping, whose threshold is absolute).
+                loss  = F.mse_loss(E_hat, E_std, reduction=self.loss_reduction)
 
-            optimiser.zero_grad()
-            loss.backward()
-            if self.grad_clip is not None:
-                torch.nn.utils.clip_grad_norm_(self.recon_net.parameters(), self.grad_clip)
-            optimiser.step()
-            if self._scheduler is not None:
-                self._scheduler.step()
+            if pending == 0:
+                optimiser.zero_grad()
+            to_backprop = loss / accum if (accum > 1 and self.loss_reduction == "mean") else loss
+            self._scaler.scale(to_backprop).backward()
+            pending += 1
+            if pending == accum:
+                _step()
 
             n = E_std.numel()             # B * dv
             total_loss += loss.item() * (n if self.loss_reduction == "mean" else 1)
             total_n    += n
-            steps      += 1
+
+        if pending:
+            if self.grad_accum_remainder == "drop":
+                optimiser.zero_grad()     # discard the incomplete group, no step (as the source)
+                pending = 0
+            else:
+                _step()
 
         self._last_epoch_steps = steps
         return total_loss / max(total_n, 1)
@@ -1623,8 +1714,9 @@ class ReconstructionTrainer:
                 t_batch = t_batch.float()
                 E_std, T_std = self._standardise(e_batch, t_batch)
 
-                E_hat = self.recon_net(T_std)
-                loss  = F.mse_loss(E_hat, E_std, reduction="sum")
+                with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=self.mixed_precision):
+                    E_hat = self.recon_net(T_std)
+                    loss  = F.mse_loss(E_hat, E_std, reduction="sum")
 
                 total_loss += loss.item()
                 total_n    += E_std.numel()

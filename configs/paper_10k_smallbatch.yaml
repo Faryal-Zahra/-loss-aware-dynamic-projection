@@ -1,0 +1,73 @@
+experiment: ladp_llava_vizwiz_stage1_paper_10k_mlp3_paper_smallbatch
+
+# Same model, data, split and recipe as paper_10k_mlp3_paper.yaml, but with a SMALL batch
+# (4 images = 2,304 patches) so the 10k-image run gets 71,250 optimiser steps instead of
+# 2,250.  The 10k run with 128-image batches was budget-limited (val MSE 0.1417 vs the
+# pilot's 0.0724 at ~684k steps); this isolates the effect of the step count.
+# Note: grad_accum_steps does NOT help here (it lowers the number of steps); it is for
+# matching the paper's effective batch on the full COCO cache.  Warm-up is 5% of steps.
+
+model:
+  name: llava-hf/llava-1.5-7b-hf
+  precision: fp16
+  device: cuda
+
+clip:
+  name: ViT-L-14-336
+  pretrained: openai
+
+data:
+  coco_train_images: data/coco/train2017
+  vizwiz_images:     data/vizwiz/val
+  vizwiz_questions:  data/vizwiz/val.json
+  cache_dir:         data/cache
+  max_images:        10000
+  subset_mode:       first    # files 0-9999 = the pilot's images, also after the full cache exists
+  vizwiz_tuning_n:   1000
+  vizwiz_heldout_start: 3800
+
+loss:
+  reconstructor: mlp3_paper
+  expected_params: 27282432
+  distance: mse
+  norm: robust
+  hidden_dim: 2048
+  dropout: 0.1
+
+relevance:
+  scorer: clip_cosine
+  norm: minmax
+  centring: false
+
+priority:
+  mode: additive
+  alpha: 0.5
+  beta: 0.5
+
+training:
+  run_name: recon_paper_10k_smallbatch
+  epochs: 30
+  lr: 1.0e-4
+  batch_size: 2304           # 4 images (files_per_shard x 576 = 73,728 is a multiple)
+  grad_accum_steps: 1
+  files_per_shard: 128
+  optimizer: adamw
+  weight_decay: null
+  scheduler: warmup_cosine
+  warmup_ratio: 0.05         # 5% of 30 x 2,375 = 71,250 steps -> 3,562 warm-up steps
+  min_lr_ratio: 0.01
+  grad_clip: 1.0
+  loss_reduction: mean
+  patience: 10
+  min_delta: 1.0e-3
+  seed: 42
+  num_workers: 4
+  val_fraction: 0.05
+  fixed_val_images: configs/splits/coco_pilot_val500.json   # identical to the pilot split
+
+strategy:
+  name: hard_threshold
+  top_k: 144
+
+checkpoints_dir: checkpoints
+output_dir: results/paper_10k_smallbatch/
