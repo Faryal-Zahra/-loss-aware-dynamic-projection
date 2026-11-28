@@ -292,7 +292,7 @@ def test_pilot_mean_patch_loss_matches_the_audit_value():
     cfg = {"loss": {"reconstructor": "mlp3_small", "hidden_dim": 2048, "dropout": 0.1, "distance": "mse"}}
     est = load_loss_estimator(str(ck / "best.pt"), str(ck / "norm_stats.pt"), cfg, "cpu")
     eng = ScoreEngine(est, _scorer())
-    s = eng.score(d["E"], d["T"], torch.randn(d["E"].shape[0], W))
+    s = eng.score(d["E"], d["T"], torch.randn(d["E"].shape[0], W), "What is in the image?")
     assert abs(float(s.L.mean()) - 0.0849) < 2e-3          # docs/AUDIT_full_codebase.md, finding C1
 
 
