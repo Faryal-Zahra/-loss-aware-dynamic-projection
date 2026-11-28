@@ -211,7 +211,7 @@ def test_selected_tokens_are_what_reaches_generate_from_tokens_and_others_are_re
     assert torch.equal(seen[0], scored.T[res.indices])
     assert not any(bool((row == 0).all()) for row in seen[0])               # no zero vector stands in for a dropped token
     embeds, mask = runner.build_inputs_embeds(seen[0])                      # the LLM sequence really is shorter
-    prompt_len = runner._current.prompt_len
+    prompt_len = runner.current_prompt.prompt_len
     assert embeds.shape[1] == prompt_len - N_PATCHES + 6 and mask.shape[1] == embeds.shape[1]
 
 
@@ -257,7 +257,7 @@ def test_bf16_model_tokens_keep_their_dtype_and_answer_is_returned():
 # ====================================================================== prompt-state safety
 def _two_queries(rs):
     s1 = rs.score(object(), "What is it?")
-    h1 = rs.runner._current
+    h1 = rs.runner.current_prompt
     s2 = rs.score(object(), "Is the light on?")
     return s1, h1, s2
 
@@ -265,7 +265,7 @@ def _two_queries(rs):
 def test_scored_result_carries_the_exact_prepared_prompt():
     rs, runner = _rs()
     s = rs.score(object(), "What is it?")
-    assert s.prepared is runner._current                                   # the very object the runner holds
+    assert s.prepared is runner.current_prompt                                   # the very object the runner holds
     explicit = runner.prepare(object(), "Is the light on?")
     s2 = rs.score_prepared(explicit, "Is the light on?")
     assert s2.prepared is explicit
@@ -328,9 +328,9 @@ def test_preparing_the_same_image_and_question_again_makes_the_old_result_stale(
     rs, runner = _rs()
     ht = HardTokenSelector(6, budgets=TINY_BUDGETS)
     old = rs.score(object(), "What is it?")
-    old_state = runner._current
+    old_state = runner.current_prompt
     new = rs.score(object(), "What is it?")                                 # identical image and question, prepared again
-    assert runner._current is not old_state and torch.equal(old_state.input_ids, runner._current.input_ids)
+    assert runner.current_prompt is not old_state and torch.equal(old_state.input_ids, runner.current_prompt.input_ids)
     calls = []
     real = runner.generate_from_tokens
     runner.generate_from_tokens = lambda *a, **k: (calls.append(1), real(*a, **k))[1]
@@ -346,7 +346,7 @@ def test_only_the_exact_prepared_state_validates_a_result():
     s1, h1, s2 = _two_queries(rs)
     with pytest.raises(RuntimeError, match="Stale scored result"):
         ht.apply(runner, s1)
-    runner._current = h1                                                    # the exact old state object back
+    runner._current = h1                       # test-only: put the exact old state object back (no public setter)
     assert ht.apply(runner, s1).n_selected == 6
     ids, px = tiny_inputs(seed=1 + sum(map(ord, "USER: <image>")) % 97)
     runner.prepare_tensors(ids, torch.ones_like(ids), px)                   # a fresh state, whatever its content
@@ -360,8 +360,8 @@ def test_missing_prompt_state_is_refused():
     scored = rs.score(object(), "What is it?")
     import dataclasses
     with pytest.raises(RuntimeError, match="carries no prepared prompt"):
-        ht.apply(runner, dataclasses.replace(scored, prepared=None))
-    runner._current = None
+        ht.apply(runner, dataclasses.replace(scored, prepared_ref=None))
+    runner._current = None                                                  # test-only: a runner with no prompt
     with pytest.raises(RuntimeError, match="holds no prepared prompt"):
         ht.apply(runner, scored)
 
@@ -371,3 +371,152 @@ def test_stale_check_does_not_change_selection_or_budgets():
     scored = rs.score(object(), "What is it?")
     ht = HardTokenSelector(6, budgets=TINY_BUDGETS)
     assert ht.apply(runner, scored).indices.tolist() == sorted(reference_order(scored.scores.S, scored.scores.L)[:6])
+
+
+# ====================================================================== review follow-up 1: float64 precision
+def test_float64_scores_closer_than_float32_resolution_are_not_ties():
+    S = torch.tensor([0.5, 0.5 + 1e-12, 0.5 + 2e-12, 0.5 - 1e-12], dtype=torch.float64)
+    L = torch.tensor([9.0, 0.0, 0.0, 9.0], dtype=torch.float64)
+    assert float(S[1]) != float(S[0]) and torch.tensor(S.tolist(), dtype=torch.float32).unique().numel() == 1   # float32 would tie all
+    assert rank_patches(S, L).tolist() == [2, 1, 0, 3]                       # strictly by S, no L / index tie-break involved
+    assert HardTokenSelector(1, budgets=(1,)).select_from(S, L).tolist() == [2]
+
+
+def test_float64_l_values_closer_than_float32_resolution_break_s_ties():
+    S = torch.full((4,), 0.25, dtype=torch.float64)
+    L = torch.tensor([1.0, 1.0 + 1e-13, 1.0 - 1e-13, 1.0 + 2e-13], dtype=torch.float64)
+    assert rank_patches(S, L).tolist() == [3, 1, 0, 2]                       # L descending, exactly
+    assert HardTokenSelector(2, budgets=(2,)).select_from(S, L).tolist() == [1, 3]
+
+
+def test_float64_ranking_matches_exact_reference_with_near_ties():
+    rng = random.Random(3)
+    for _ in range(200):
+        n = rng.randint(1, 50)
+        S = torch.tensor([0.5 + rng.choice([0, 1, 2, 3]) * 1e-13 for _ in range(n)], dtype=torch.float64)
+        L = torch.tensor([2.0 + rng.choice([0, 1, 2]) * 1e-14 for _ in range(n)], dtype=torch.float64)
+        assert rank_patches(S, L).tolist() == reference_order(S, L)
+
+
+def test_exactly_equal_float64_values_are_still_ties_broken_by_l_then_index():
+    S = torch.tensor([0.3, 0.3, 0.3, 0.3], dtype=torch.float64)
+    L = torch.tensor([1.0, 2.0, 2.0, 0.5], dtype=torch.float64)
+    assert rank_patches(S, L).tolist() == [1, 2, 0, 3]
+
+
+def test_mixed_dtypes_and_low_precision_inputs():
+    S64 = torch.tensor([0.5 + 1e-12, 0.5, 0.5], dtype=torch.float64)
+    L32 = torch.tensor([0.0, 5.0, 7.0], dtype=torch.float32)
+    assert rank_patches(S64, L32).tolist() == [0, 2, 1]
+    for dt in (torch.float16, torch.bfloat16):
+        S = torch.tensor([0.5, 0.75, 0.5, 0.25], dtype=dt)
+        L = torch.tensor([1.0, 0.0, 3.0, 9.0], dtype=dt)
+        assert rank_patches(S, L).tolist() == reference_order(S.float(), L.float()) == [1, 2, 0, 3]
+
+
+def test_float32_pipeline_ranking_is_unchanged():
+    g = torch.Generator().manual_seed(7)
+    S = torch.randint(0, 6, (576,), generator=g).float() / 5
+    L = torch.randint(0, 4, (576,), generator=g).float()
+    assert S.dtype == torch.float32
+    assert rank_patches(S, L).tolist() == reference_order(S, L)
+    assert HardTokenSelector(144).select_from(S, L).tolist() == sorted(reference_order(S, L)[:144])
+
+
+# ====================================================================== review follow-up 2: weak reference to the prompt state
+def test_scored_image_does_not_keep_the_prepared_state_alive():
+    import dataclasses
+    import gc
+    import weakref
+    from src.llava_runner import PreparedInput
+    rs, runner = _rs()
+    scored = rs.score(object(), "What is it?")
+    state_ref = weakref.ref(runner.current_prompt)
+    assert scored.prepared is runner.current_prompt                         # live while the runner holds it
+    for f in dataclasses.fields(scored):
+        assert not isinstance(getattr(scored, f.name), PreparedInput), f.name   # no strong reference in any field
+    runner.prepare(object(), "Is the light on?")                            # the runner moves on
+    gc.collect()
+    assert state_ref() is None                                              # the old PreparedInput was freed
+    assert scored.prepared is None and scored.prepared_ref() is None
+
+
+def test_many_retained_results_keep_only_the_current_prompt_alive():
+    import gc
+    import weakref
+    rs, runner = _rs()
+    kept, refs = [], []
+    for i in range(6):
+        kept.append(rs.score(object(), f"question {i}"))
+        refs.append(weakref.ref(runner.current_prompt))
+    gc.collect()
+    assert [r() is not None for r in refs] == [False] * 5 + [True]          # 5 released, only the runner's current one lives
+    assert len(kept) == 6
+
+
+def test_released_state_is_stale_and_never_reaches_generation():
+    import gc
+    rs, runner = _rs()
+    ht = HardTokenSelector(6, budgets=TINY_BUDGETS)
+    old = rs.score(object(), "What is it?")
+    new = rs.score(object(), "What is it?")                                 # same image + question prepared again
+    gc.collect()
+    assert old.prepared is None                                             # the old state object is gone ...
+    calls = []
+    real = runner.generate_from_tokens
+    runner.generate_from_tokens = lambda *a, **k: (calls.append(1), real(*a, **k))[1]
+    with pytest.raises(RuntimeError, match="Stale scored result"):          # ... and a dead reference is stale, not "missing"
+        ht.apply(runner, old)
+    assert calls == []
+    assert ht.apply(runner, new).n_selected == 6 and calls == [1]
+
+
+def test_state_ref_helper():
+    import gc
+    from src.score_integration import _state_ref
+
+    class Slotted:
+        __slots__ = ("x",)                                                  # cannot be weakly referenced
+
+    obj = Slotted()
+    assert _state_ref(None) is None
+    assert _state_ref(obj)() is obj                                         # kept strongly rather than dropped
+
+    class Plain:
+        pass
+
+    p = Plain()
+    r = _state_ref(p)
+    assert r() is p
+    del p
+    gc.collect()
+    assert r() is None
+
+
+# ====================================================================== review follow-up 3: public prompt property
+def test_ht_uses_only_the_public_current_prompt_property():
+    import inspect
+    import src.ht_selection as m
+    assert "_current" not in inspect.getsource(m)
+    rs, runner = _rs()
+    scored = rs.score(object(), "What is it?")
+
+    class PublicOnly:                                                       # exposes current_prompt and generate_from_tokens only
+        def __init__(self, r):
+            self._r = r
+
+        current_prompt = property(lambda self: self._r.current_prompt)
+
+        def generate_from_tokens(self, T):
+            return self._r.generate_from_tokens(T)
+
+    assert not hasattr(PublicOnly(runner), "_current")
+    res = HardTokenSelector(6, budgets=TINY_BUDGETS).apply(PublicOnly(runner), scored)
+    assert res.n_selected == 6
+
+    class NoProperty:
+        def generate_from_tokens(self, T):
+            return None
+
+    with pytest.raises(RuntimeError, match="holds no prepared prompt"):
+        HardTokenSelector(6, budgets=TINY_BUDGETS).apply(NoProperty(), scored)
