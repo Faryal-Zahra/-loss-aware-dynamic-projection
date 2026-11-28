@@ -34,7 +34,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import yaml
 from torch import Tensor
@@ -56,6 +56,7 @@ class ScoredImage:
     T: Tensor            # (N, dt)  projector output (the LLM's visual tokens)
     X: Tensor            # (N, dv)  vision tower final layer (relevance input)
     scores: PatchScores  # L, R, L_bar, R_bar, S — each (N,) float32
+    prepared: Any = None  # the runner's prepared prompt (image + question) these scores belong to
 
 
 class RunnerScorer:
@@ -127,4 +128,4 @@ class RunnerScorer:
             raise ValueError(f"expected {expected} patches from the runner; got E {tuple(E.shape)}, "
                              f"T {tuple(T.shape)}, X {tuple(X.shape)}")
         scores = self.engine.score(E, T, X, question)
-        return ScoredImage(E=E, T=T, X=X, scores=scores)
+        return ScoredImage(E=E, T=T, X=X, scores=scores, prepared=prepared)
