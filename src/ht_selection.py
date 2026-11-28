@@ -69,7 +69,7 @@ def check_prompt_state(runner, scored) -> None:
             "Stale scored result: the runner has prepared a different image/question since this result "
             "was scored (even preparing the same image and question again creates a new state), "
             "so generating now could answer the wrong query. Score again with RunnerScorer.score "
-            "before calling HT.")
+            "and use the new result.")
 
 
 PRIMARY_BUDGET = 144

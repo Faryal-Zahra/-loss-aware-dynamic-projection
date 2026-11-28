@@ -293,6 +293,17 @@ def test_apply_after_preparing_another_query_raises_and_generates_nothing():
     assert ht.apply(runner, s2).answer is not None and calls == [1]         # the matching result still works
 
 
+def test_stale_error_message_is_neutral_and_the_identity_logic_is_unchanged():
+    rs, runner = _rs()
+    ht = HardTokenSelector(6, budgets=TINY_BUDGETS)
+    s1, _, s2 = _two_queries(rs)
+    with pytest.raises(RuntimeError, match="Stale scored result") as exc:
+        ht.apply(runner, s1)
+    msg = str(exc.value)
+    assert "HT" not in msg and "RunnerScorer.score" in msg and "use the new result" in msg
+    assert ht.apply(runner, s2).n_selected == 6                              # the matching state still passes
+
+
 def test_preparing_another_image_with_the_same_question_is_also_detected():
     rs, runner = _rs()
     ht = HardTokenSelector(6, budgets=TINY_BUDGETS)
