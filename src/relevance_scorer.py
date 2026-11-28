@@ -70,6 +70,25 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 
+def _check_activation(model, open_clip, name: str, pretrained: str) -> None:
+    """Refuse a model whose MLP activation differs from the one the pretrained weights expect.
+
+    ``open_clip`` only warns about this (``QuickGELU mismatch``): the weights then load, but the
+    text tower computes GELU instead of the QuickGELU it was trained with.
+    """
+    try:
+        cfg = open_clip.get_pretrained_cfg(name, pretrained)
+    except Exception:                      # local path / hf-hub id: nothing to compare with
+        return
+    want_quick = bool(cfg.get("quick_gelu", False)) if cfg else False
+    act = type(model.transformer.resblocks[0].mlp.gelu).__name__
+    if want_quick != (act == "QuickGELU"):
+        raise RuntimeError(
+            f"open_clip model '{name}' uses {act} but the '{pretrained}' weights expect "
+            f"{'QuickGELU' if want_quick else 'GELU'}. For the OpenAI weights use the "
+            "'-quickgelu' architecture name, e.g. 'ViT-L-14-336-quickgelu'.")
+
+
 class CLIPRelevanceScorer:
     """Score the relevance of each pre-connector patch to the question using
     the shared CLIP embedding space.
@@ -77,7 +96,11 @@ class CLIPRelevanceScorer:
     Parameters
     ----------
     clip_model_name : str
-        Open-CLIP model architecture name, e.g. ``"ViT-L-14"``.
+        Open-CLIP model architecture name.  For the OpenAI weights (``pretrained="openai"``)
+        this must be the QuickGELU architecture, ``"ViT-L-14-336-quickgelu"``: the OpenAI
+        weights were trained with QuickGELU, and plain ``"ViT-L-14-336"`` would run the text
+        tower with GELU (open_clip warns, and the text embeddings drift).  The scorer refuses
+        a model whose activation does not match the pretrained tag.
     pretrained : str
         Open-CLIP pretrained weights tag, e.g. ``"openai"`` for the original
         OpenAI-released weights (which match the ones used in LLaVA-1.5).
@@ -101,7 +124,7 @@ class CLIPRelevanceScorer:
 
     def __init__(
         self,
-        clip_model_name: str = "ViT-L-14-336",
+        clip_model_name: str = "ViT-L-14-336-quickgelu",
         pretrained: str = "openai",
         device: str = "cuda",
     ) -> None:
@@ -124,6 +147,7 @@ class CLIPRelevanceScorer:
             device=self._device,
         )
         model.eval()
+        _check_activation(model, open_clip, clip_model_name, pretrained)
 
         # Disable gradient tracking for all parameters — this module is
         # always used in inference mode.

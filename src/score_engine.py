@@ -252,7 +252,7 @@ class ScoreEngine:
             from .relevance_scorer import CLIPRelevanceScorer
             clip = cfg.get("clip")
             relevance_scorer = CLIPRelevanceScorer(
-                clip_model_name=str(_cfg_value(clip, "name", "ViT-L-14-336")),
+                clip_model_name=str(_cfg_value(clip, "name", "ViT-L-14-336-quickgelu")),
                 pretrained=str(_cfg_value(clip, "pretrained", "openai")), device=clip_dev)
 
         pr = cfg.get("priority")
