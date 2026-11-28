@@ -214,3 +214,39 @@ def test_input_validation():
     with pytest.raises(RuntimeError, match="No prompt prepared"):
         fresh.generate_baseline()
     assert IMAGE_TOKEN == 63
+
+
+# ---------------------------------------------------------------- current_prompt (public, read-only)
+
+def test_current_prompt_property_is_public_read_only_and_tracks_prepare():
+    import dataclasses
+    r = LlavaRunner(tiny_llava(), generation=GEN)
+    assert r.current_prompt is None                                   # nothing prepared yet
+    ids, px = tiny_inputs()
+    p1 = r.prepare_tensors(ids, torch.ones_like(ids), px)
+    assert r.current_prompt is p1                                     # the very object prepare returned
+    p2 = r.prepare_tensors(ids, torch.ones_like(ids), px)             # same content, new call -> new state
+    assert r.current_prompt is p2 and p2 is not p1
+    with pytest.raises(AttributeError):
+        r.current_prompt = p1                                         # no setter
+    assert r.current_prompt is p2
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        r.current_prompt.image_start = 0                              # fields cannot be reassigned
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        r.current_prompt.input_ids = ids
+    assert isinstance(LlavaRunner.current_prompt, property)
+    assert LlavaRunner.current_prompt.fset is None and LlavaRunner.current_prompt.fdel is None
+
+
+def test_current_prompt_is_unchanged_by_feature_and_generation_calls():
+    r, p = make_runner()
+    state = r.current_prompt
+    assert state is p
+    r.extract_features()
+    r.generate_baseline()
+    r.generate_baseline(capture_features=True)
+    r.generate_from_tokens(r.extract_features().T[:5])
+    assert r.current_prompt is state                                  # none of these change the prompt state
+    ids, px = tiny_inputs(seed=5)
+    r.prepare_tensors(ids, torch.ones_like(ids), px)
+    assert r.current_prompt is not state                              # only prepare / prepare_tensors do

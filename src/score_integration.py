@@ -32,9 +32,10 @@ Token selection (HT / SR / HRR) and generation are *not* part of this module.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+import weakref
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import yaml
 from torch import Tensor
@@ -56,7 +57,29 @@ class ScoredImage:
     T: Tensor            # (N, dt)  projector output (the LLM's visual tokens)
     X: Tensor            # (N, dv)  vision tower final layer (relevance input)
     scores: PatchScores  # L, R, L_bar, R_bar, S — each (N,) float32
-    prepared: Any = None  # the runner's prepared prompt (image + question) these scores belong to
+    # Weak reference to the runner's prepared prompt (image + question) these scores belong to.  It is
+    # weak so that keeping many ScoredImage results does not keep the prompt's (GPU) tensors alive; a
+    # dead reference means that prompt was released and can no longer be the runner's current one.
+    prepared_ref: Optional[Callable[[], Any]] = field(default=None, repr=False, compare=False)
+
+    @property
+    def prepared(self) -> Any:
+        """The prepared prompt these scores belong to, or ``None`` if there is none / it was released."""
+        return self.prepared_ref() if self.prepared_ref is not None else None
+
+
+def _state_ref(prepared) -> Optional[Callable[[], Any]]:
+    """Weak reference to ``prepared`` (``None`` if there is nothing to refer to).
+
+    An object that cannot be weakly referenced is kept strongly instead of being dropped, so the
+    identity safeguard never silently disappears.
+    """
+    if prepared is None:
+        return None
+    try:
+        return weakref.ref(prepared)
+    except TypeError:
+        return lambda: prepared
 
 
 class RunnerScorer:
@@ -128,4 +151,4 @@ class RunnerScorer:
             raise ValueError(f"expected {expected} patches from the runner; got E {tuple(E.shape)}, "
                              f"T {tuple(T.shape)}, X {tuple(X.shape)}")
         scores = self.engine.score(E, T, X, question)
-        return ScoredImage(E=E, T=T, X=X, scores=scores, prepared=prepared)
+        return ScoredImage(E=E, T=T, X=X, scores=scores, prepared_ref=_state_ref(prepared))

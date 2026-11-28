@@ -46,22 +46,25 @@ def check_prompt_state(runner, scored) -> None:
     image or question was prepared after ``scored`` was produced, the answer would be for the
     wrong query.  Nothing is generated in that case.
 
-    The state identity is the runner's ``PreparedInput`` object itself: every ``prepare`` /
-    ``prepare_tensors`` call creates a new one, so even the same image and question prepared a
-    second time is a different state, and a result scored from the first is stale.  (``scored``
-    keeps a reference to its object, so the comparison cannot be fooled by a recycled id.)
+    The state identity is the runner's ``PreparedInput`` object itself (``runner.current_prompt``):
+    every ``prepare`` / ``prepare_tensors`` call creates a new one, so even the same image and
+    question prepared a second time is a different state, and a result scored from the first is
+    stale.  ``scored`` refers to its object weakly; once that object has been released it can no
+    longer be the runner's current prompt (the runner holds its current one strongly), so a dead
+    reference is stale too, and a live one cannot be confused with another object.
     Using a result repeatedly while the runner still holds its state is allowed and gives the
     same answer each time.
     """
-    expected = getattr(scored, "prepared", None)
-    if expected is None:
+    ref = getattr(scored, "prepared_ref", None)
+    if ref is None:
         raise RuntimeError("This scored result carries no prepared prompt, so it cannot be tied to the "
                            "runner's current prompt. Produce it with RunnerScorer.score() / score_prepared().")
-    current = getattr(runner, "_current", None)
+    expected = ref()
+    current = getattr(runner, "current_prompt", None)
     if current is None:
-        raise RuntimeError("The runner holds no prepared prompt (or does not expose one), so the prompt of "
-                           "this scored result cannot be verified; refusing to generate.")
-    if current is not expected:
+        raise RuntimeError("The runner holds no prepared prompt (or does not expose `current_prompt`), so the "
+                           "prompt of this scored result cannot be verified; refusing to generate.")
+    if expected is None or current is not expected:
         raise RuntimeError(
             "Stale scored result: the runner has prepared a different image/question since this result "
             "was scored (even preparing the same image and question again creates a new state), "
@@ -86,6 +89,14 @@ class HTResult:
     n_patches: int               # N, patches scored (576)
 
 
+def _sortable(t: Tensor) -> Tensor:
+    """CPU copy for sorting.  float32 and float64 are used as they are (no precision is dropped, so
+    distinct float64 scores are never merged into ties); half / bfloat16 are widened to float32,
+    which is exact."""
+    t = t.detach().cpu()
+    return t.float() if t.dtype in (torch.float16, torch.bfloat16) else t
+
+
 def rank_patches(S: Tensor, L: Tensor) -> Tensor:
     """All patch indices, best first: ``S`` descending, ties by ``L`` descending, then index ascending."""
     for name, t in (("S", S), ("L", L)):
@@ -99,7 +110,7 @@ def rank_patches(S: Tensor, L: Tensor) -> Tensor:
         raise ValueError(f"S and L must have the same shape; got {tuple(S.shape)} and {tuple(L.shape)}")
     if S.numel() == 0:
         raise ValueError("S and L hold zero patches")
-    S, L = S.detach().cpu().float(), L.detach().cpu().float()
+    S, L = _sortable(S), _sortable(L)                                    # float32 / float64 keep their precision
     order = torch.arange(S.numel())                                     # index ascending
     order = order[torch.sort(L[order], descending=True, stable=True).indices]   # then L descending
     order = order[torch.sort(S[order], descending=True, stable=True).indices]   # then S descending

@@ -40,12 +40,15 @@ from .vqa_eval import GENERATION, build_prompt
 logger = logging.getLogger(__name__)
 
 
-@dataclass
+@dataclass(frozen=True)
 class PreparedInput:
     """Tokenised prompt + image for one query (batch size 1), on the model's device.
 
     ``image_start`` / ``n_image_tokens`` locate the contiguous run of ``<image>``
     placeholders in ``input_ids`` (576 for LLaVA-1.5-7B).
+
+    Frozen: the fields cannot be reassigned.  Every ``prepare`` / ``prepare_tensors`` call creates
+    a new object, which is what identifies a prompt state (see ``LlavaRunner.current_prompt``).
     """
     input_ids: Tensor            # (1, L) long
     attention_mask: Tensor       # (1, L) long
@@ -176,6 +179,17 @@ class LlavaRunner:
             pixel_values=pixel_values.to(dev, self.dtype), image_start=start, n_image_tokens=n)
         self._current = prepared
         return prepared
+
+    @property
+    def current_prompt(self) -> Optional[PreparedInput]:
+        """The prepared prompt the runner currently holds (``None`` before the first ``prepare``).
+
+        Read-only: there is no setter, so the runner's state can only change through
+        ``prepare`` / ``prepare_tensors``.  The returned object is the very one those methods
+        returned, so ``runner.current_prompt is prepared`` tells whether a prompt is still
+        current.  Its tensors are shared with the runner and must not be modified in place.
+        """
+        return self._current
 
     def _resolve(self, prepared: Optional[PreparedInput]) -> PreparedInput:
         p = prepared if prepared is not None else self._current
