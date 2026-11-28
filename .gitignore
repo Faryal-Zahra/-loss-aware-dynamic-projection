@@ -22,3 +22,8 @@ __pycache__/
 .DS_Store
 Thumbs.db
 results/baseline/predictions.jsonl
+
+# Local planning / summary docs (not tracked)
+docs/FYP1_WORK_SUMMARY.md
+docs/PLAN_FYP1_FYP2.md
+docs/PLAN_old.md
