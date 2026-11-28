@@ -13,7 +13,7 @@ model:
   device: cuda
 
 clip:
-  name: ViT-L-14-336
+  name: ViT-L-14-336-quickgelu   # OpenAI weights need QuickGELU (plain ViT-L-14-336 runs GELU)
   pretrained: openai         # same CLIP backbone LLaVA-1.5 uses
 
 data:
