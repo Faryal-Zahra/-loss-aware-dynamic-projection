@@ -1,0 +1,18 @@
+# Independent experiment (one LADP strategy only; HT, SR and HRR are never combined in one run).
+# VizWiz TUNING samples 0..999 (data.vizwiz_tuning_n = 1000; held-out boundary 3800 is enforced by the code and is not reachable).
+# Inference only, approved 10k mlp3_paper checkpoint.  Strategy parameters are the pilot50 values, UNCHANGED (not tuned on this data).
+evaluation:
+  name: vizwiz_hrr_1000
+  base_config: configs/paper_10k_mlp3_paper.yaml
+  samples: {first: 1000}
+  detail: lean
+  warmup: 2
+  on_error: stop
+  strategies:
+    - {id: baseline,     name: baseline}
+    - {id: identity,     name: identity}
+    - {id: hrr_densest,  name: highres_reencode, hrr: {crops: 1}}                              # primary
+    - {id: hrr_center,   name: highres_reencode, hrr: {crops: 1, region: center}}              # control
+    - {id: hrr_random_s0, name: highres_reencode, hrr: {crops: 1, region: random, seed: 0}}    # control
+    - {id: hrr_random_s1, name: highres_reencode, hrr: {crops: 1, region: random, seed: 1}}
+    - {id: hrr_random_s2, name: highres_reencode, hrr: {crops: 1, region: random, seed: 2}}

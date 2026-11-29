@@ -1,0 +1,18 @@
+# Stage 2C pilot: the FIRST 50 VizWiz TUNING samples (indices 0..49, all far below the held-out boundary 3800), every strategy run as a
+# separate alternative on the same scored result.  Inference only, with the approved 10k mlp3_paper checkpoint (configs/paper_10k_mlp3_paper.yaml).
+#
+# The SR and HRR settings below are ILLUSTRATIVE smoke settings, NOT tuned values: nothing is tuned in this pilot.
+evaluation:
+  name: pilot50
+  base_config: configs/paper_10k_mlp3_paper.yaml
+  samples: {first: 50}
+  detail: lean            # lean | full
+  warmup: 2               # first 2 samples keep their predictions / accuracy, but are left out of the latency statistics
+  on_error: stop          # record any error / CUDA OOM, then stop safely (resumable)
+  strategies:
+    - {id: baseline,   name: baseline}
+    - {id: identity,   name: identity}
+    - {id: ht144,      name: hard_threshold, top_k: 144}
+    - {id: random144,  name: random_select,  top_k: 144, seeds: [0, 1, 2]}
+    - {id: sr_amplify, name: soft_reweight,  sr: {form: amplify, gamma: 0.5}}
+    - {id: hrr1,       name: highres_reencode, hrr: {crops: 1}}
