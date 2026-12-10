@@ -1,0 +1,528 @@
+{
+  "kind": "provenance_of_an_earlier_run",
+  "provenance_version": 2,
+  "annotation_script_version": 2,
+  "note": "Written AFTER the run from its metadata.json and results.jsonl; the original files are unchanged (see original_artifacts). The 'evidence' block says how each statement is known: VERIFIED_NOW, RECORDED_BY_ORIGINAL_RUN, ASSERTED_NOT_PROVEN or UNKNOWN_UNVERIFIABLE.",
+  "evidence": {
+    "legend": {
+      "VERIFIED_NOW": "checked or computed at annotation time against the actual artifact (a file that exists now); says nothing about the past beyond what the comparison shows",
+      "RECORDED_BY_ORIGINAL_RUN": "written by the run itself into its own metadata; it can be compared with artifacts but was not independently observed",
+      "ASSERTED_NOT_PROVEN": "stated by whoever annotates; the artifacts of the run neither prove nor contradict it",
+      "UNKNOWN_UNVERIFIABLE": "not known and not establishable from the available artifacts"
+    },
+    "hash_rules": {
+      "source_and_config_files": "sha256 of the file content after converting CRLF line endings to LF (identical on a Windows and a Linux checkout)",
+      "data_and_model_files": "sha256 of the raw bytes (annotation file, checkpoint files)",
+      "code_sha256": "sha256 of the JSON {path: sha256} of the sorted source files, compact separators, sorted keys",
+      "note_on_earlier_runs": "the config-file hashes recorded by the first runs are sha256 of the RAW bytes of the checkout they ran in; compare them with the 'matched_as' field, which says whether the raw, the LF-normalised or the CRLF-normalised content of the current file reproduces them"
+    },
+    "sections": {
+      "run": {
+        "identity_times_status": {
+          "label": "RECORDED_BY_ORIGINAL_RUN",
+          "basis": "written by the run into metadata.json"
+        }
+      },
+      "original_artifacts": {
+        "sha256_and_bytes": {
+          "label": "VERIFIED_NOW",
+          "basis": "computed from the three original files at annotation time; re-checked at the end"
+        }
+      },
+      "fingerprint": {
+        "value": {
+          "label": "RECORDED_BY_ORIGINAL_RUN",
+          "basis": "the fingerprint the run computed and stored"
+        },
+        "scheme_number": {
+          "label": "ASSERTED_NOT_PROVEN",
+          "basis": "inferred: the metadata has no fingerprint_scheme field, so it belongs to the first scheme"
+        }
+      },
+      "model": {
+        "names_revisions_dtype": {
+          "label": "RECORDED_BY_ORIGINAL_RUN",
+          "basis": "model identity read by the run after loading (metadata.json)"
+        }
+      },
+      "checkpoint": {
+        "recorded_hashes_and_normstats": {
+          "label": "RECORDED_BY_ORIGINAL_RUN",
+          "basis": "hashes and NormStats meta computed by the run at start-up"
+        },
+        "best_pt_equals_the_file_now": {
+          "label": "VERIFIED_NOW",
+          "basis": "the current best.pt has the recorded sha256"
+        },
+        "norm_stats_pt_equals_the_file_now": {
+          "label": "VERIFIED_NOW",
+          "basis": "the current norm_stats.pt has the recorded sha256"
+        }
+      },
+      "environment": {
+        "versions_and_platform": {
+          "label": "RECORDED_BY_ORIGINAL_RUN",
+          "basis": "read by the run from its interpreter"
+        }
+      },
+      "hardware": {
+        "gpu": {
+          "label": "RECORDED_BY_ORIGINAL_RUN",
+          "basis": "read by the run from the CUDA runtime and nvidia-smi"
+        }
+      },
+      "configuration": {
+        "settings": {
+          "label": "RECORDED_BY_ORIGINAL_RUN",
+          "basis": "the parsed configuration stored by the run"
+        },
+        "recorded_config_file_hashes": {
+          "label": "RECORDED_BY_ORIGINAL_RUN",
+          "basis": "raw-byte sha256 of the config files, computed by the run (see evidence.hash_rules.note_on_earlier_runs)"
+        },
+        "evaluation_file_equals_the_file_now": {
+          "label": "VERIFIED_NOW",
+          "basis": "the current evaluation yaml reproduces the recorded hash (matched_as says under which line endings)"
+        },
+        "base_config_file_equals_the_file_now": {
+          "label": "VERIFIED_NOW",
+          "basis": "the current base config reproduces the recorded hash (matched_as says under which line endings)"
+        }
+      },
+      "dataset": {
+        "selection_counts_hashes": {
+          "label": "RECORDED_BY_ORIGINAL_RUN",
+          "basis": "computed by the run from the annotation file and the selection"
+        },
+        "annotations_file_equals_the_file_now": {
+          "label": "VERIFIED_NOW",
+          "basis": "the current val.json has the recorded sha256"
+        },
+        "indices_hash_equals_the_recomputed_selection": {
+          "label": "VERIFIED_NOW",
+          "basis": "re-deriving the indices from the recorded selection reproduces the recorded hash"
+        }
+      },
+      "reproduction": {
+        "command": {
+          "label": "RECORDED_BY_ORIGINAL_RUN",
+          "basis": "the arguments the run was started with (metadata.json argv); absolute paths are omitted"
+        }
+      },
+      "code_identity": {
+        "recorded_git_commit": {
+          "label": "RECORDED_BY_ORIGINAL_RUN",
+          "basis": "git state read by the run at start-up (metadata.json)"
+        },
+        "source_hashes_at_run_time": {
+          "label": "UNKNOWN_UNVERIFIABLE",
+          "basis": "the run recorded no source hashes; the code that produced it cannot be established"
+        },
+        "code_that_produced_the_run": {
+          "label": "ASSERTED_NOT_PROVEN",
+          "basis": "the committed sources at asserted_code_revision are stated by the annotator to be the ones that ran; nothing in the run proves it"
+        },
+        "recorded_commit_lacks_the_untracked_files": {
+          "label": "VERIFIED_NOW",
+          "basis": "git cat-file on the recorded commit for each untracked file, run at annotation time"
+        }
+      },
+      "maturity": {
+        "unanswerable_share_statement": {
+          "label": "VERIFIED_NOW",
+          "basis": "computed now from the rows of results.jsonl"
+        },
+        "design_statements": {
+          "label": "ASSERTED_NOT_PROVEN",
+          "basis": "statements about how the experiment was designed (single run, untuned, no intervals); not provable from the artifacts"
+        }
+      }
+    },
+    "unknown_unverifiable": [
+      "The source code that produced the run: no source hashes were recorded, and the recorded commit does not contain the evaluation files.",
+      "Whether the untracked evaluation source files were modified while the run was executing.",
+      "The state of the machine beyond what metadata.json recorded (other processes, file caches, thermal state)."
+    ]
+  },
+  "run": {
+    "name": "vizwiz_hrr_1000",
+    "created_utc": "2026-11-29T01:26:47.166770Z",
+    "completed_utc": "2026-11-29T02:36:45.683610Z",
+    "status": "complete",
+    "n_selected": 1000,
+    "n_complete": 1000,
+    "resumed_utc": []
+  },
+  "original_artifacts": {
+    "summary.json": {
+      "sha256": "dc14267c83b244b40ec75157cb03ffdf5fd438d5f862e839a9bed6d85a62fe4e",
+      "bytes": 17280
+    },
+    "results.jsonl": {
+      "sha256": "3ccea088e002f8c4a2276cd18f5eb50f76d9698ffa96b717df5a2304fbd94c74",
+      "bytes": 10419710
+    },
+    "metadata.json": {
+      "sha256": "711d4753b1994a6a780f7a01fb14cacb72e5e366a4eed8aed7ddbc808a92df36",
+      "bytes": 15044
+    }
+  },
+  "fingerprint": {
+    "scheme": 1,
+    "value": "996e09d23ae05dfc842e34f715184e3de7ed347608aea8bbc0a8a0debdb267a6",
+    "note": "scheme 1 included the Git commit and only part of the base configuration; scheme 2 (newer runs) covers the source files and the whole base configuration"
+  },
+  "model": {
+    "llava": {
+      "name": "llava-hf/llava-1.5-7b-hf",
+      "precision": "fp16",
+      "name_or_path": "llava-hf/llava-1.5-7b-hf",
+      "commit_hash": "b234b804b114d9e37bb655e11cbbb5f5e971b7a9",
+      "dtype": "torch.float16"
+    },
+    "clip": {
+      "name": "ViT-L-14-336-quickgelu",
+      "pretrained": "openai"
+    }
+  },
+  "checkpoint": {
+    "best_sha256": "30d42295b0dd01784bab0c86fa2d28a9a72a100edd41648b3913345b918e451b",
+    "norm_stats_sha256": "166d050123f659ffc244f1c7d9a4355398d198b1e03bbd57900a6b605338ceeb",
+    "weights_fingerprint": "103f4dd3156ee73d46e6111bf3c49f27127edd76d5d71d2d8bee967be3370e01",
+    "depth": "mlp3_paper",
+    "param_count": 27282432,
+    "run_name": "recon_paper_10k_mlp3_paper",
+    "L_p5": 0.0316816121339798,
+    "L_p95": 0.29194143414497375,
+    "verified_now": {
+      "best_pt": {
+        "checked": true,
+        "recorded_sha256": "30d42295b0dd01784bab0c86fa2d28a9a72a100edd41648b3913345b918e451b",
+        "matches_recorded": true,
+        "rule": "sha256 of the raw bytes (annotation file, checkpoint files)"
+      },
+      "norm_stats_pt": {
+        "checked": true,
+        "recorded_sha256": "166d050123f659ffc244f1c7d9a4355398d198b1e03bbd57900a6b605338ceeb",
+        "matches_recorded": true,
+        "rule": "sha256 of the raw bytes (annotation file, checkpoint files)"
+      }
+    }
+  },
+  "environment": {
+    "python_version": "3.10.22",
+    "python_implementation": "CPython",
+    "platform": "Windows-10-10.0.22621-SP0",
+    "packages": {
+      "torch": "2.11.0+cu128",
+      "transformers": "4.46.3",
+      "numpy": "1.26.4",
+      "PIL": "12.3.0",
+      "open_clip": "4.2.2",
+      "timm": "1.0.31"
+    },
+    "torch_cuda_runtime": "12.8"
+  },
+  "hardware": {
+    "name": "NVIDIA RTX A4000",
+    "compute_capability": "8.6",
+    "total_memory_mib": 16375.5,
+    "driver_version": "596.71",
+    "cuda_runtime": "12.8"
+  },
+  "configuration": {
+    "evaluation": {
+      "name": "vizwiz_hrr_1000",
+      "base_config": "configs/paper_10k_mlp3_paper.yaml",
+      "samples": {
+        "first": 1000
+      },
+      "detail": "lean",
+      "warmup": 2,
+      "on_error": "stop",
+      "strategies": [
+        {
+          "id": "baseline",
+          "name": "baseline"
+        },
+        {
+          "id": "identity",
+          "name": "identity"
+        },
+        {
+          "id": "hrr_densest",
+          "name": "highres_reencode",
+          "hrr": {
+            "crops": 1
+          }
+        },
+        {
+          "id": "hrr_center",
+          "name": "highres_reencode",
+          "hrr": {
+            "crops": 1,
+            "region": "center"
+          }
+        },
+        {
+          "id": "hrr_random_s0",
+          "name": "highres_reencode",
+          "hrr": {
+            "crops": 1,
+            "region": "random",
+            "seed": 0
+          }
+        },
+        {
+          "id": "hrr_random_s1",
+          "name": "highres_reencode",
+          "hrr": {
+            "crops": 1,
+            "region": "random",
+            "seed": 1
+          }
+        },
+        {
+          "id": "hrr_random_s2",
+          "name": "highres_reencode",
+          "hrr": {
+            "crops": 1,
+            "region": "random",
+            "seed": 2
+          }
+        }
+      ]
+    },
+    "evaluation_file_sha256": "9ccef9630669f34ee9c94a133046c65080b8d6befadcdf438f863f156cf06703",
+    "base_config_file_sha256": "73b517a31bf3ea515fec39bb6c9cd4ddcecdd68810674b3c398099d6b595232a",
+    "strategies": [
+      {
+        "id": "baseline",
+        "kind": "baseline",
+        "seed": null,
+        "spec": {}
+      },
+      {
+        "id": "identity",
+        "kind": "identity",
+        "seed": null,
+        "spec": {}
+      },
+      {
+        "id": "hrr_densest",
+        "kind": "hrr",
+        "seed": null,
+        "spec": {
+          "n_crops": 1,
+          "side": 12,
+          "margin": 0,
+          "region": "densest",
+          "seed": 0,
+          "overlap_max": 0.5,
+          "top_k": 144,
+          "max_visual_tokens": 1728,
+          "grid": 24,
+          "patch": 14
+        }
+      },
+      {
+        "id": "hrr_center",
+        "kind": "hrr",
+        "seed": null,
+        "spec": {
+          "n_crops": 1,
+          "side": 12,
+          "margin": 0,
+          "region": "center",
+          "seed": 0,
+          "overlap_max": 0.5,
+          "top_k": 144,
+          "max_visual_tokens": 1728,
+          "grid": 24,
+          "patch": 14
+        }
+      },
+      {
+        "id": "hrr_random_s0",
+        "kind": "hrr",
+        "seed": null,
+        "spec": {
+          "n_crops": 1,
+          "side": 12,
+          "margin": 0,
+          "region": "random",
+          "seed": 0,
+          "overlap_max": 0.5,
+          "top_k": 144,
+          "max_visual_tokens": 1728,
+          "grid": 24,
+          "patch": 14
+        }
+      },
+      {
+        "id": "hrr_random_s1",
+        "kind": "hrr",
+        "seed": null,
+        "spec": {
+          "n_crops": 1,
+          "side": 12,
+          "margin": 0,
+          "region": "random",
+          "seed": 1,
+          "overlap_max": 0.5,
+          "top_k": 144,
+          "max_visual_tokens": 1728,
+          "grid": 24,
+          "patch": 14
+        }
+      },
+      {
+        "id": "hrr_random_s2",
+        "kind": "hrr",
+        "seed": null,
+        "spec": {
+          "n_crops": 1,
+          "side": 12,
+          "margin": 0,
+          "region": "random",
+          "seed": 2,
+          "overlap_max": 0.5,
+          "top_k": 144,
+          "max_visual_tokens": 1728,
+          "grid": 24,
+          "patch": 14
+        }
+      }
+    ],
+    "prompt": "USER: <image>\n{q} When the provided information is insufficient, respond with 'Unanswerable'. Answer the question using a single word or phrase. ASSISTANT:",
+    "generation": {
+      "max_new_tokens": 16,
+      "do_sample": false
+    },
+    "verified_now": {
+      "evaluation_file": {
+        "checked": true,
+        "recorded_sha256": "9ccef9630669f34ee9c94a133046c65080b8d6befadcdf438f863f156cf06703",
+        "matches_recorded": true,
+        "matched_as": "lf_normalised",
+        "lf_normalised_sha256_now": "9ccef9630669f34ee9c94a133046c65080b8d6befadcdf438f863f156cf06703",
+        "rule": "sha256 of the file content after converting CRLF line endings to LF (identical on a Windows and a Linux checkout)"
+      },
+      "base_config_file": {
+        "checked": true,
+        "recorded_sha256": "73b517a31bf3ea515fec39bb6c9cd4ddcecdd68810674b3c398099d6b595232a",
+        "matches_recorded": true,
+        "matched_as": "raw",
+        "lf_normalised_sha256_now": "90b5be58d353483e1fe7c8b18d937803e070e70b7cac2875477aa2c03b02f577",
+        "rule": "sha256 of the file content after converting CRLF line endings to LF (identical on a Windows and a Linux checkout)"
+      }
+    }
+  },
+  "dataset": {
+    "annotations_sha256": "f96a6a42da56fa067d023ec25a841df840d6c5989b1b0e7b0e6f0d269c617ab7",
+    "n_records_in_file": 4319,
+    "heldout_start": 3800,
+    "split": "tuning",
+    "selection": {
+      "first": 1000
+    },
+    "n_selected": 1000,
+    "first_index": 0,
+    "last_index": 999,
+    "indices_sha256": "a1002f575c7074b1212021044bde2d1b870f8120e8b4e8d95052ab7e37c4cf79",
+    "max_selected_index_below_heldout": true,
+    "verified_now": {
+      "annotations_file": {
+        "checked": true,
+        "recorded_sha256": "f96a6a42da56fa067d023ec25a841df840d6c5989b1b0e7b0e6f0d269c617ab7",
+        "matches_recorded": true,
+        "rule": "sha256 of the raw bytes (annotation file, checkpoint files)"
+      },
+      "indices": {
+        "checked": true,
+        "recorded_sha256": "a1002f575c7074b1212021044bde2d1b870f8120e8b4e8d95052ab7e37c4cf79",
+        "recomputed_sha256": "a1002f575c7074b1212021044bde2d1b870f8120e8b4e8d95052ab7e37c4cf79",
+        "matches_recorded": true
+      }
+    }
+  },
+  "reproduction": {
+    "command": "python scripts/run_ladp_eval.py --config configs/experiments/vizwiz_hrr.yaml --output-dir experiments/vizwiz/hrr --compare-baseline results/baseline/predictions.jsonl",
+    "note": "HF offline; the run needs the data, the checkpoint (hashes above) and the sources identified under code_identity; RandomSelect is reproducible only with the same Python version and implementation (environment)."
+  },
+  "code_identity": {
+    "established": false,
+    "recorded_at_run_time": {
+      "git_commit": "176552d586a7519c4b1b20eefcd1c3ffa2e7cf8e",
+      "branch": "feat/pipeline-eval",
+      "tracked_modified": [],
+      "untracked_code_files": [
+        "scripts/run_ladp_eval.py",
+        "src/eval_metadata.py",
+        "src/eval_store.py",
+        "src/ladp_eval.py",
+        "src/pipeline_results.py",
+        "src/random_select.py"
+      ],
+      "source_hashes": "not recorded"
+    },
+    "recorded_commit_contains_the_untracked_code_files": {
+      "scripts/run_ladp_eval.py": false,
+      "src/eval_metadata.py": false,
+      "src/eval_store.py": false,
+      "src/ladp_eval.py": false,
+      "src/pipeline_results.py": false,
+      "src/random_select.py": false
+    },
+    "unverifiable": [
+      "The run recorded no source-file hashes, so the code that produced it cannot be proven from its own artifacts.",
+      "The Git commit recorded at run time (176552d586) does not contain any of the 6 evaluation source files, which were untracked then: the commit does not identify the code."
+    ],
+    "asserted_code_revision": {
+      "commit": "8edcadc98f1389b6fb104f2e926fd2805991e8d3",
+      "code_sha256": "c7607bfb892e1eb1d669f4fa5229b213231ee4b35ab88ff6631949f2de2857c8",
+      "files": {
+        "scripts/run_ladp_eval.py": "1571173f175329f5dde8f97c1faf4a75d412601b10b1c39e54a22d1852d9dab4",
+        "src/__init__.py": "1d8029641941fd54403129ac8e35df4586cacef1a606213ae88c95881f76d449",
+        "src/config_paths.py": "f21e6732480878fe41a09923ae9ac1ae0f46ec86349e835d3440d59b1149150f",
+        "src/connector_adapter.py": "d320d3e5fd3de1d1e94d1a3faad669b46241f86906485f098a4ec4a8f97012f4",
+        "src/diagnostics/__init__.py": "5afe508c69a830573e98ae6187ecfff033b2814fd24ed318d1e704fe92d09ffa",
+        "src/diagnostics/knor.py": "c410729c35e57dd7832eedeba9ffae3c463b60d87ca424c227269ab07a5c2fd2",
+        "src/eval_metadata.py": "1bef58cb40ae1c903ab530dc88b6b2a907f209a16ca5bcf39b6925190a99b588",
+        "src/eval_store.py": "cac753d2aa85d49cebea21adaea9ff11b8b8b9315c776d91885cf0d12cc33205",
+        "src/feature_capture.py": "53976a848eb7a6962fb87bcdbc998af3ddc341c44902c6cfc42f3767c1185664",
+        "src/hrr_reencoding.py": "884f44348e5e24a0cda2f3c393a3f20b6ce74741c495b8ea8bc400db4710e842",
+        "src/ht_selection.py": "c430813b46c6ed5955aa42b88dd2f61ee3228575b9b455a5d432be9d94f860de",
+        "src/ladp_eval.py": "68512a648d0bf06207f65214f1720de260163f1f6eca36f34558b5232937fa71",
+        "src/ladp_pipeline.py": "eb786b49fad629af93837d4c395728b11e3d1a65ddf86fad44412e435d391c1f",
+        "src/llava_runner.py": "7f9547bc9d7d2839ae3b1d70bf16086e064bdc754f87e150477372357bd6a193",
+        "src/loss_estimator.py": "ca44ee09f1cfd730991a45401be411497cc2ee4467ebebdcd446d2a27b0152b0",
+        "src/normaliser.py": "e1a85cd92b5fc99cac9b8790195cdf5fd7b5bf35e012071db571897053fe24d5",
+        "src/onthefly_features.py": "f080f5738b9d412b01a546bd3309adb3aeb29b5d7edd3ab26a993f054f209a04",
+        "src/patch_geometry.py": "f9e8a4cd1b289a2d98dca648202ca64f56d4a9de811d32cca0cfe4b37be185c8",
+        "src/pipeline_results.py": "beaee3542b8399a96d632c8c240c7221ecad68d7d559e63203985839bd25a9f8",
+        "src/positioned_generation.py": "1a9d410128a00207d7db98258d64402a2f4b340b89770e010b975830b202b38c",
+        "src/priority_module.py": "3faeced0056ac85232e612ca1c8b9c1a4f94f58191f79fe981882d9f211e71c2",
+        "src/random_select.py": "ba98b33edd4624c1ae33a1218b51d07933ad60fd1417db19e142fba394e09f90",
+        "src/relevance_scorer.py": "4964d53e571faa3c8b1ae83138f0d0ac8d74bdf1d2dce5dfa9c6cb9970feff39",
+        "src/score_engine.py": "6090944b9093d98809d538e0fb53fde1129a60e60492fee612a781d735c0aa21",
+        "src/score_integration.py": "ba7900454a4a6521c66530678b816b58f7e5d60a97ac84236e94d3dc7b1b7133",
+        "src/sr_reweighting.py": "5587e969e7816c5da3eef5dc8d44a94b4a3fc382e14c03f9e95cc181c0237289",
+        "src/vqa_eval.py": "50d9477a72e0a863d8ebddc506e10a930a5bd361a73b50aa095640c24bb87966"
+      },
+      "status": "ASSERTED, not proven: this is the committed version of the sources that the annotator states was used. Anyone can re-hash it (git show <commit>:<path>, CRLF normalised to LF, sha256; code_sha256 is the sha256 of the sorted {path: sha256} JSON).",
+      "how_to_check": "python -c \"from src import eval_metadata as m; print(m.code_sha256(m.source_hashes_at_revision('.', '<commit>')))\""
+    }
+  },
+  "maturity": {
+    "label": "exploratory",
+    "note": "Not a confirmatory result: one run, no pre-registered hypothesis, no confidence intervals, strategy parameters untuned. Read the accuracy together with the answer-type breakdown, the answerable-only accuracy and the unanswerable-answer rate: on VizWiz a model that answers 'unanswerable' more often gains accuracy on unanswerable questions without seeing more.",
+    "reasons": [
+      "The run covers only tuning indices 0..999 (selection {'first': 1000}): not a representative sample.",
+      "44.8% of these samples are ground-truth unanswerable (the full tuning split: 32.6%, from results/baseline/summary.json): the 'Unanswerable' prior strongly affects accuracy here.",
+      "A single run: no confidence intervals, no hypothesis test, no confirmation set.",
+      "Strategy parameters are the illustrative pilot values and were not tuned.",
+      "The HRR region is the project's 'densest window' variant, not the report's literal bounding region of the selected patches."
+    ]
+  }
+}

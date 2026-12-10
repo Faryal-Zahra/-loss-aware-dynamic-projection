@@ -1,0 +1,12 @@
+{
+ "_public_copy": {
+  "note": "Redacted copy: local paths, approver identity and git file lists removed; no result or fingerprint value changed.",
+  "original_file": "final_freeze.json",
+  "original_sha256": "23bf8e27af8241f5976dfee49384fba647be9ec9e0295d1e86ef8836ef20f871"
+ },
+ "split": "final",
+ "run_fingerprint": "cff500866b3eeb657e435363683470a4cba1b84b66fb1c8b1332d6939e208f3a",
+ "approved_by": "project owner (approval given in a Claude Code session)",
+ "approved_on": "2026-12-09",
+ "written_by": "Claude Code, on that authorization; the file was not typed by the approver"
+}

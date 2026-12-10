@@ -1,0 +1,1110 @@
+{
+  "schema_version": 1,
+  "split": "vqav2-final",
+  "n_samples_selected": 12697,
+  "warmup_samples": 2,
+  "note": "all selected questions; planned comparisons and the final exclusions are applied by scripts/analyze_vqav2.py",
+  "strategies": {
+    "baseline": {
+      "kind": "baseline",
+      "seed": null,
+      "params": {},
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.752,
+      "any_match_rate": 0.8259,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.544
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.697
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.906
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 576.0,
+        "median": 576.0,
+        "p95": 576.0,
+        "min": 576.0,
+        "max": 576.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 606.0855,
+        "median": 606.0,
+        "p95": 610.0,
+        "min": 602.0,
+        "max": 622.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12695,
+          "mean": 89.9401,
+          "median": 88.14,
+          "p95": 102.489,
+          "min": 64.72,
+          "max": 188.348
+        },
+        "gen": {
+          "n": 12695,
+          "mean": 331.7297,
+          "median": 320.581,
+          "p95": 420.35,
+          "min": 249.203,
+          "max": 844.805
+        },
+        "end_to_end": {
+          "n": 12695,
+          "mean": 331.7297,
+          "median": 320.581,
+          "p95": 420.35,
+          "min": 249.203,
+          "max": 844.805
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 13951.2669,
+        "median": 13951.216,
+        "p95": 13953.595,
+        "min": 13948.837,
+        "max": 13960.731
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14157.9989,
+        "median": 14158.0,
+        "p95": 14158.0,
+        "min": 14144.0,
+        "max": 14158.0
+      }
+    },
+    "random_s0": {
+      "kind": "random",
+      "seed": 0,
+      "params": {
+        "k": 144,
+        "seed": 0,
+        "position_mode": "original"
+      },
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.7079,
+      "any_match_rate": 0.7855,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.4991
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.65
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.866
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 144.0,
+        "median": 144.0,
+        "p95": 144.0,
+        "min": 144.0,
+        "max": 144.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": 0.75,
+        "median": 0.75,
+        "p95": 0.75,
+        "min": 0.75,
+        "max": 0.75
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 174.0855,
+        "median": 174.0,
+        "p95": 178.0,
+        "min": 170.0,
+        "max": 190.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12695,
+          "mean": 89.9401,
+          "median": 88.14,
+          "p95": 102.489,
+          "min": 64.72,
+          "max": 188.348
+        },
+        "gen": {
+          "n": 12695,
+          "mean": 159.6901,
+          "median": 134.216,
+          "p95": 237.034,
+          "min": 105.358,
+          "max": 733.538
+        },
+        "end_to_end": {
+          "n": 12695,
+          "mean": 249.6303,
+          "median": 230.822,
+          "p95": 334.513,
+          "min": 181.706,
+          "max": 839.302
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 13692.546,
+        "median": 13692.458,
+        "p95": 13693.181,
+        "min": 13691.917,
+        "max": 13703.224
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14157.9989,
+        "median": 14158.0,
+        "p95": 14158.0,
+        "min": 14144.0,
+        "max": 14158.0
+      },
+      "paired_vs_baseline": {
+        "n_pairs": 12697,
+        "mean_delta_vqa_acc": -0.0441
+      }
+    },
+    "random_s1": {
+      "kind": "random",
+      "seed": 1,
+      "params": {
+        "k": 144,
+        "seed": 1,
+        "position_mode": "original"
+      },
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.7089,
+      "any_match_rate": 0.7854,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.4987
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.6511
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.8676
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 144.0,
+        "median": 144.0,
+        "p95": 144.0,
+        "min": 144.0,
+        "max": 144.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": 0.75,
+        "median": 0.75,
+        "p95": 0.75,
+        "min": 0.75,
+        "max": 0.75
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 174.0855,
+        "median": 174.0,
+        "p95": 178.0,
+        "min": 170.0,
+        "max": 190.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12695,
+          "mean": 89.9401,
+          "median": 88.14,
+          "p95": 102.489,
+          "min": 64.72,
+          "max": 188.348
+        },
+        "gen": {
+          "n": 12695,
+          "mean": 160.7241,
+          "median": 136.528,
+          "p95": 237.537,
+          "min": 106.816,
+          "max": 751.035
+        },
+        "end_to_end": {
+          "n": 12695,
+          "mean": 250.6643,
+          "median": 231.833,
+          "p95": 334.409,
+          "min": 183.164,
+          "max": 845.802
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 13692.546,
+        "median": 13692.458,
+        "p95": 13693.181,
+        "min": 13691.917,
+        "max": 13703.224
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14157.9989,
+        "median": 14158.0,
+        "p95": 14158.0,
+        "min": 14144.0,
+        "max": 14158.0
+      },
+      "paired_vs_baseline": {
+        "n_pairs": 12697,
+        "mean_delta_vqa_acc": -0.0431
+      }
+    },
+    "random_s2": {
+      "kind": "random",
+      "seed": 2,
+      "params": {
+        "k": 144,
+        "seed": 2,
+        "position_mode": "original"
+      },
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.7084,
+      "any_match_rate": 0.7841,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.5047
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.6493
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.8664
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 144.0,
+        "median": 144.0,
+        "p95": 144.0,
+        "min": 144.0,
+        "max": 144.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": 0.75,
+        "median": 0.75,
+        "p95": 0.75,
+        "min": 0.75,
+        "max": 0.75
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 174.0855,
+        "median": 174.0,
+        "p95": 178.0,
+        "min": 170.0,
+        "max": 190.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12695,
+          "mean": 89.9401,
+          "median": 88.14,
+          "p95": 102.489,
+          "min": 64.72,
+          "max": 188.348
+        },
+        "gen": {
+          "n": 12695,
+          "mean": 159.7271,
+          "median": 136.358,
+          "p95": 236.906,
+          "min": 106.246,
+          "max": 711.714
+        },
+        "end_to_end": {
+          "n": 12695,
+          "mean": 249.6672,
+          "median": 231.935,
+          "p95": 334.241,
+          "min": 177.979,
+          "max": 817.367
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 13692.546,
+        "median": 13692.458,
+        "p95": 13693.181,
+        "min": 13691.917,
+        "max": 13703.224
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14157.9989,
+        "median": 14158.0,
+        "p95": 14158.0,
+        "min": 14144.0,
+        "max": 14158.0
+      },
+      "paired_vs_baseline": {
+        "n_pairs": 12697,
+        "mean_delta_vqa_acc": -0.0436
+      }
+    },
+    "centre": {
+      "kind": "ht",
+      "seed": null,
+      "params": {
+        "k": 144,
+        "position_mode": "original",
+        "map": "centre",
+        "tie_break": "index"
+      },
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.6305,
+      "any_match_rate": 0.7107,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.4488
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.5666
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.7862
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 144.0,
+        "median": 144.0,
+        "p95": 144.0,
+        "min": 144.0,
+        "max": 144.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": 0.75,
+        "median": 0.75,
+        "p95": 0.75,
+        "min": 0.75,
+        "max": 0.75
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 174.0855,
+        "median": 174.0,
+        "p95": 178.0,
+        "min": 170.0,
+        "max": 190.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12695,
+          "mean": 89.9401,
+          "median": 88.14,
+          "p95": 102.489,
+          "min": 64.72,
+          "max": 188.348
+        },
+        "gen": {
+          "n": 12695,
+          "mean": 158.2991,
+          "median": 135.515,
+          "p95": 235.569,
+          "min": 103.946,
+          "max": 750.125
+        },
+        "end_to_end": {
+          "n": 12695,
+          "mean": 248.2393,
+          "median": 231.126,
+          "p95": 331.178,
+          "min": 172.817,
+          "max": 855.889
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 13692.546,
+        "median": 13692.458,
+        "p95": 13693.181,
+        "min": 13691.917,
+        "max": 13703.224
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14157.9989,
+        "median": 14158.0,
+        "p95": 14158.0,
+        "min": 14144.0,
+        "max": 14158.0
+      },
+      "paired_vs_baseline": {
+        "n_pairs": 12697,
+        "mean_delta_vqa_acc": -0.1215
+      }
+    },
+    "contrast": {
+      "kind": "ht",
+      "seed": null,
+      "params": {
+        "k": 144,
+        "position_mode": "original",
+        "map": "contrast",
+        "tie_break": "index"
+      },
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.6879,
+      "any_match_rate": 0.7648,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.4955
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.6267
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.844
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 144.0,
+        "median": 144.0,
+        "p95": 144.0,
+        "min": 144.0,
+        "max": 144.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": 0.75,
+        "median": 0.75,
+        "p95": 0.75,
+        "min": 0.75,
+        "max": 0.75
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 174.0855,
+        "median": 174.0,
+        "p95": 178.0,
+        "min": 170.0,
+        "max": 190.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12695,
+          "mean": 89.9401,
+          "median": 88.14,
+          "p95": 102.489,
+          "min": 64.72,
+          "max": 188.348
+        },
+        "gen": {
+          "n": 12695,
+          "mean": 162.9213,
+          "median": 138.955,
+          "p95": 241.036,
+          "min": 105.731,
+          "max": 708.406
+        },
+        "end_to_end": {
+          "n": 12695,
+          "mean": 252.8615,
+          "median": 234.516,
+          "p95": 338.069,
+          "min": 179.398,
+          "max": 793.441
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 13692.546,
+        "median": 13692.458,
+        "p95": 13693.181,
+        "min": 13691.917,
+        "max": 13703.224
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14157.9989,
+        "median": 14158.0,
+        "p95": 14158.0,
+        "min": 14144.0,
+        "max": 14158.0
+      },
+      "paired_vs_baseline": {
+        "n_pairs": 12697,
+        "mean_delta_vqa_acc": -0.0641
+      }
+    },
+    "L": {
+      "kind": "ht",
+      "seed": null,
+      "params": {
+        "k": 144,
+        "position_mode": "original",
+        "map": "L",
+        "tie_break": "index"
+      },
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.716,
+      "any_match_rate": 0.7907,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.503
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.6633
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.8688
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 144.0,
+        "median": 144.0,
+        "p95": 144.0,
+        "min": 144.0,
+        "max": 144.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": 0.75,
+        "median": 0.75,
+        "p95": 0.75,
+        "min": 0.75,
+        "max": 0.75
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 174.0855,
+        "median": 174.0,
+        "p95": 178.0,
+        "min": 170.0,
+        "max": 190.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12695,
+          "mean": 89.9401,
+          "median": 88.14,
+          "p95": 102.489,
+          "min": 64.72,
+          "max": 188.348
+        },
+        "gen": {
+          "n": 12695,
+          "mean": 159.7767,
+          "median": 134.968,
+          "p95": 248.447,
+          "min": 106.613,
+          "max": 707.385
+        },
+        "end_to_end": {
+          "n": 12695,
+          "mean": 249.7169,
+          "median": 230.629,
+          "p95": 338.895,
+          "min": 183.185,
+          "max": 796.577
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 13692.546,
+        "median": 13692.458,
+        "p95": 13693.181,
+        "min": 13691.917,
+        "max": 13703.224
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14157.9989,
+        "median": 14158.0,
+        "p95": 14158.0,
+        "min": 14144.0,
+        "max": 14158.0
+      },
+      "paired_vs_baseline": {
+        "n_pairs": 12697,
+        "mean_delta_vqa_acc": -0.036
+      }
+    },
+    "R": {
+      "kind": "ht",
+      "seed": null,
+      "params": {
+        "k": 144,
+        "position_mode": "original",
+        "map": "R",
+        "tie_break": "L"
+      },
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.4803,
+      "any_match_rate": 0.5512,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.2535
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.3746
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.7091
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 144.0,
+        "median": 144.0,
+        "p95": 144.0,
+        "min": 144.0,
+        "max": 144.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": 0.75,
+        "median": 0.75,
+        "p95": 0.75,
+        "min": 0.75,
+        "max": 0.75
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 174.0855,
+        "median": 174.0,
+        "p95": 178.0,
+        "min": 170.0,
+        "max": 190.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12695,
+          "mean": 89.9401,
+          "median": 88.14,
+          "p95": 102.489,
+          "min": 64.72,
+          "max": 188.348
+        },
+        "gen": {
+          "n": 12695,
+          "mean": 152.7941,
+          "median": 134.005,
+          "p95": 228.334,
+          "min": 104.855,
+          "max": 736.249
+        },
+        "end_to_end": {
+          "n": 12695,
+          "mean": 242.7343,
+          "median": 228.171,
+          "p95": 317.681,
+          "min": 173.309,
+          "max": 826.083
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 13692.546,
+        "median": 13692.458,
+        "p95": 13693.181,
+        "min": 13691.917,
+        "max": 13703.224
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14157.9989,
+        "median": 14158.0,
+        "p95": 14158.0,
+        "min": 14144.0,
+        "max": 14158.0
+      },
+      "paired_vs_baseline": {
+        "n_pairs": 12697,
+        "mean_delta_vqa_acc": -0.2718
+      }
+    },
+    "R_clearclip": {
+      "kind": "ht",
+      "seed": null,
+      "params": {
+        "k": 144,
+        "position_mode": "original",
+        "map": "R_clearclip",
+        "tie_break": "L"
+      },
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.7144,
+      "any_match_rate": 0.788,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.5134
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.6464
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.8832
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 144.0,
+        "median": 144.0,
+        "p95": 144.0,
+        "min": 144.0,
+        "max": 144.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": 0.75,
+        "median": 0.75,
+        "p95": 0.75,
+        "min": 0.75,
+        "max": 0.75
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 174.0855,
+        "median": 174.0,
+        "p95": 178.0,
+        "min": 170.0,
+        "max": 190.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12695,
+          "mean": 89.9401,
+          "median": 88.14,
+          "p95": 102.489,
+          "min": 64.72,
+          "max": 188.348
+        },
+        "gen": {
+          "n": 12695,
+          "mean": 159.3676,
+          "median": 135.905,
+          "p95": 236.734,
+          "min": 104.145,
+          "max": 701.246
+        },
+        "end_to_end": {
+          "n": 12695,
+          "mean": 249.3077,
+          "median": 231.691,
+          "p95": 334.171,
+          "min": 174.65,
+          "max": 790.437
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 13692.546,
+        "median": 13692.458,
+        "p95": 13693.181,
+        "min": 13691.917,
+        "max": 13703.224
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14157.9989,
+        "median": 14158.0,
+        "p95": 14158.0,
+        "min": 14144.0,
+        "max": 14158.0
+      },
+      "paired_vs_baseline": {
+        "n_pairs": 12697,
+        "mean_delta_vqa_acc": -0.0376
+      }
+    },
+    "S": {
+      "kind": "ht",
+      "seed": null,
+      "params": {
+        "k": 144,
+        "position_mode": "original",
+        "map": "S",
+        "tie_break": "L"
+      },
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.6305,
+      "any_match_rate": 0.7035,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.3839
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.5719
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.8042
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 144.0,
+        "median": 144.0,
+        "p95": 144.0,
+        "min": 144.0,
+        "max": 144.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": 0.75,
+        "median": 0.75,
+        "p95": 0.75,
+        "min": 0.75,
+        "max": 0.75
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 174.0855,
+        "median": 174.0,
+        "p95": 178.0,
+        "min": 170.0,
+        "max": 190.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12695,
+          "mean": 89.9401,
+          "median": 88.14,
+          "p95": 102.489,
+          "min": 64.72,
+          "max": 188.348
+        },
+        "gen": {
+          "n": 12695,
+          "mean": 158.6338,
+          "median": 135.195,
+          "p95": 237.14,
+          "min": 105.094,
+          "max": 688.48
+        },
+        "end_to_end": {
+          "n": 12695,
+          "mean": 248.574,
+          "median": 231.078,
+          "p95": 334.323,
+          "min": 174.625,
+          "max": 777.671
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 13692.546,
+        "median": 13692.458,
+        "p95": 13693.181,
+        "min": 13691.917,
+        "max": 13703.224
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14157.9989,
+        "median": 14158.0,
+        "p95": 14158.0,
+        "min": 14144.0,
+        "max": 14158.0
+      },
+      "paired_vs_baseline": {
+        "n_pairs": 12697,
+        "mean_delta_vqa_acc": -0.1215
+      }
+    },
+    "S_clearclip": {
+      "kind": "ht",
+      "seed": null,
+      "params": {
+        "k": 144,
+        "position_mode": "original",
+        "map": "S_clearclip",
+        "tie_break": "L"
+      },
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.7305,
+      "any_match_rate": 0.8074,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.5296
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.6772
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.8795
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 144.0,
+        "median": 144.0,
+        "p95": 144.0,
+        "min": 144.0,
+        "max": 144.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": 0.75,
+        "median": 0.75,
+        "p95": 0.75,
+        "min": 0.75,
+        "max": 0.75
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 174.0855,
+        "median": 174.0,
+        "p95": 178.0,
+        "min": 170.0,
+        "max": 190.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12695,
+          "mean": 89.9401,
+          "median": 88.14,
+          "p95": 102.489,
+          "min": 64.72,
+          "max": 188.348
+        },
+        "gen": {
+          "n": 12695,
+          "mean": 160.1611,
+          "median": 135.428,
+          "p95": 240.691,
+          "min": 105.145,
+          "max": 709.585
+        },
+        "end_to_end": {
+          "n": 12695,
+          "mean": 250.1012,
+          "median": 231.411,
+          "p95": 337.848,
+          "min": 181.493,
+          "max": 798.776
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 13692.546,
+        "median": 13692.458,
+        "p95": 13693.181,
+        "min": 13691.917,
+        "max": 13703.224
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14157.9989,
+        "median": 14158.0,
+        "p95": 14158.0,
+        "min": 14144.0,
+        "max": 14158.0
+      },
+      "paired_vs_baseline": {
+        "n_pairs": 12697,
+        "mean_delta_vqa_acc": -0.0215
+      }
+    }
+  },
+  "random_seed_aggregate": {
+    "random": {
+      "per_seed_vqa_acc": {
+        "0": 0.7079,
+        "1": 0.7089,
+        "2": 0.7084
+      },
+      "n_seeds": 3,
+      "mean": 0.7084,
+      "std": 0.0005
+    }
+  },
+  "scorer": "vqav2-official-normalisation-always-v1"
+}

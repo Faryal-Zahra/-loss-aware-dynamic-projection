@@ -1,0 +1,421 @@
+{
+ "_public_copy": {
+  "note": "Redacted copy: local paths, approver identity and git file lists removed; no result or fingerprint value changed.",
+  "original_file": "metadata.json",
+  "original_sha256": "2b2afc6bb4ff299ee9f00ffb96537a5a1d872a8c340f2519064b63750ded2b07"
+ },
+ "run_name": "vizwiz_ht_1000",
+ "argv": [
+  "--config",
+  "configs/experiments/vizwiz_ht.yaml",
+  "--output-dir",
+  "experiments/vizwiz/ht",
+  "--compare-baseline",
+  "results/baseline/predictions.jsonl"
+ ],
+ "fingerprint_inputs": {
+  "schema_version": 1,
+  "eval": {
+   "name": "vizwiz_ht_1000",
+   "base_config": "configs/paper_10k_mlp3_paper.yaml",
+   "samples": {
+    "first": 1000
+   },
+   "detail": "lean",
+   "warmup": 2,
+   "on_error": "stop",
+   "strategies": [
+    {
+     "id": "baseline",
+     "name": "baseline"
+    },
+    {
+     "id": "identity",
+     "name": "identity"
+    },
+    {
+     "id": "ht144",
+     "name": "hard_threshold",
+     "top_k": 144
+    },
+    {
+     "id": "random144",
+     "name": "random_select",
+     "top_k": 144,
+     "seeds": [
+      0,
+      1,
+      2
+     ]
+    }
+   ]
+  },
+  "slots": [
+   {
+    "id": "baseline",
+    "kind": "baseline",
+    "seed": null,
+    "spec": {}
+   },
+   {
+    "id": "identity",
+    "kind": "identity",
+    "seed": null,
+    "spec": {}
+   },
+   {
+    "id": "ht144",
+    "kind": "ht",
+    "seed": null,
+    "spec": {
+     "k": 144,
+     "position_mode": "original"
+    }
+   },
+   {
+    "id": "random144_s0",
+    "kind": "random",
+    "seed": 0,
+    "spec": {
+     "k": 144,
+     "seed": 0,
+     "position_mode": "original"
+    }
+   },
+   {
+    "id": "random144_s1",
+    "kind": "random",
+    "seed": 1,
+    "spec": {
+     "k": 144,
+     "seed": 1,
+     "position_mode": "original"
+    }
+   },
+   {
+    "id": "random144_s2",
+    "kind": "random",
+    "seed": 2,
+    "spec": {
+     "k": 144,
+     "seed": 2,
+     "position_mode": "original"
+    }
+   }
+  ],
+  "indices_sha256": "a1002f575c7074b1212021044bde2d1b870f8120e8b4e8d95052ab7e37c4cf79",
+  "annotations_sha256": "f96a6a42da56fa067d023ec25a841df840d6c5989b1b0e7b0e6f0d269c617ab7",
+  "heldout_start": 3800,
+  "checkpoint": {
+   "best_sha256": "30d42295b0dd01784bab0c86fa2d28a9a72a100edd41648b3913345b918e451b",
+   "norm_stats_sha256": "166d050123f659ffc244f1c7d9a4355398d198b1e03bbd57900a6b605338ceeb",
+   "model_sha256": "103f4dd3156ee73d46e6111bf3c49f27127edd76d5d71d2d8bee967be3370e01"
+  },
+  "llava": {
+   "name": "llava-hf/llava-1.5-7b-hf",
+   "precision": "fp16"
+  },
+  "clip": {
+   "name": "ViT-L-14-336-quickgelu",
+   "pretrained": "openai"
+  },
+  "prompt": "USER: <image>\n{q} When the provided information is insufficient, respond with 'Unanswerable'. Answer the question using a single word or phrase. ASSISTANT:",
+  "generation": {
+   "max_new_tokens": 16,
+   "do_sample": false
+  },
+  "python": {
+   "version": "3.10.22",
+   "implementation": "CPython"
+  },
+  "packages": {
+   "torch": "2.11.0+cu128",
+   "transformers": "4.46.3",
+   "numpy": "1.26.4",
+   "PIL": "12.3.0",
+   "open_clip": "4.2.2",
+   "timm": "1.0.31"
+  },
+  "git_commit": "176552d586a7519c4b1b20eefcd1c3ffa2e7cf8e"
+ },
+ "environment": {
+  "python_version": "3.10.22",
+  "python_version_full": "3.10.22 | packaged by Anaconda, Inc. | (main, Oct 29 2026, 20:28:38) [MSC v.1942 64 bit (AMD64)]",
+  "python_implementation": "CPython",
+  "python_executable": "<python>",
+  "platform": "Windows-10-10.0.22621-SP0",
+  "machine": "AMD64",
+  "cpu_count": 24,
+  "packages": {
+   "torch": "2.11.0+cu128",
+   "transformers": "4.46.3",
+   "numpy": "1.26.4",
+   "PIL": "12.3.0",
+   "yaml": "6.0.3",
+   "open_clip": "4.2.2",
+   "timm": "1.0.31",
+   "accelerate": "1.15.0",
+   "safetensors": "0.8.0",
+   "tokenizers": "0.20.3",
+   "huggingface_hub": "0.36.2",
+   "packaging": "26.3"
+  },
+  "env": {
+   "HF_HUB_OFFLINE": "1",
+   "TRANSFORMERS_OFFLINE": "1",
+   "CUDA_VISIBLE_DEVICES": null,
+   "HF_HOME": null,
+   "PYTHONHASHSEED": null
+  },
+  "torch": {
+   "version": "2.11.0+cu128",
+   "cuda_runtime": "12.8",
+   "cuda_available": true,
+   "cudnn": 91900,
+   "tf32_matmul": false,
+   "tf32_cudnn": true
+  }
+ },
+ "hardware": {
+  "name": "NVIDIA RTX A4000",
+  "compute_capability": "8.6",
+  "total_memory_mib": 16375.5,
+  "free_memory_mib_at_start": 15261.0,
+  "device_count": 1,
+  "cuda_runtime": "12.8",
+  "driver_version": "596.71"
+ },
+ "git": {
+  "available": true,
+  "commit": "176552d586a7519c4b1b20eefcd1c3ffa2e7cf8e",
+  "branch": "feat/pipeline-eval"
+ },
+ "checkpoint": {
+  "best_path": "<repo>\\checkpoints\\recon_paper_10k_mlp3_paper\\best.pt",
+  "norm_stats_path": "<repo>\\checkpoints\\recon_paper_10k_mlp3_paper\\norm_stats.pt",
+  "best_sha256": "30d42295b0dd01784bab0c86fa2d28a9a72a100edd41648b3913345b918e451b",
+  "best_bytes": 109133445,
+  "norm_stats_sha256": "166d050123f659ffc244f1c7d9a4355398d198b1e03bbd57900a6b605338ceeb",
+  "norm_stats_meta": {
+   "model_sha256": "103f4dd3156ee73d46e6111bf3c49f27127edd76d5d71d2d8bee967be3370e01",
+   "depth": "mlp3_paper",
+   "hidden_dim": 2048,
+   "param_count": 27282432,
+   "run_name": "recon_paper_10k_mlp3_paper"
+  },
+  "norm_stats_L_p5": 0.0316816121339798,
+  "norm_stats_L_p95": 0.29194143414497375
+ },
+ "dataset": {
+  "annotations_path": "<repo>\\data\\vizwiz\\val.json",
+  "annotations_sha256": "f96a6a42da56fa067d023ec25a841df840d6c5989b1b0e7b0e6f0d269c617ab7",
+  "images_dir": "<repo>\\data\\vizwiz\\val",
+  "n_records_in_file": 4319,
+  "heldout_start": 3800,
+  "split": "tuning",
+  "selection": {
+   "first": 1000
+  },
+  "n_selected": 1000,
+  "first_index": 0,
+  "last_index": 999,
+  "indices_sha256": "a1002f575c7074b1212021044bde2d1b870f8120e8b4e8d95052ab7e37c4cf79",
+  "max_selected_index_below_heldout": true
+ },
+ "config": {
+  "evaluation": {
+   "name": "vizwiz_ht_1000",
+   "base_config": "configs/paper_10k_mlp3_paper.yaml",
+   "samples": {
+    "first": 1000
+   },
+   "detail": "lean",
+   "warmup": 2,
+   "on_error": "stop",
+   "strategies": [
+    {
+     "id": "baseline",
+     "name": "baseline"
+    },
+    {
+     "id": "identity",
+     "name": "identity"
+    },
+    {
+     "id": "ht144",
+     "name": "hard_threshold",
+     "top_k": 144
+    },
+    {
+     "id": "random144",
+     "name": "random_select",
+     "top_k": 144,
+     "seeds": [
+      0,
+      1,
+      2
+     ]
+    }
+   ]
+  },
+  "evaluation_file": "<repo>\\configs\\experiments\\vizwiz_ht.yaml",
+  "evaluation_file_sha256": "4a9a3733af2589c3a35e7c63543c7630de8c8c33381e19fc84db26e16fc20d50",
+  "base_config_file": "<repo>\\configs\\paper_10k_mlp3_paper.yaml",
+  "base_config_sha256": "73b517a31bf3ea515fec39bb6c9cd4ddcecdd68810674b3c398099d6b595232a",
+  "base_config": {
+   "experiment": "ladp_llava_vizwiz_stage1_paper_10k_mlp3_paper",
+   "model": {
+    "name": "llava-hf/llava-1.5-7b-hf",
+    "precision": "fp16",
+    "device": "cuda"
+   },
+   "clip": {
+    "name": "ViT-L-14-336-quickgelu",
+    "pretrained": "openai"
+   },
+   "data": {
+    "coco_train_images": "data/coco/train2017",
+    "vizwiz_images": "data/vizwiz/val",
+    "vizwiz_questions": "data/vizwiz/val.json",
+    "cache_dir": "data/cache",
+    "max_images": 10000,
+    "subset_mode": "first",
+    "vizwiz_tuning_n": 1000,
+    "vizwiz_heldout_start": 3800
+   },
+   "loss": {
+    "reconstructor": "mlp3_paper",
+    "expected_params": 27282432,
+    "distance": "mse",
+    "norm": "robust",
+    "hidden_dim": 2048,
+    "dropout": 0.1
+   },
+   "relevance": {
+    "scorer": "clip_cosine",
+    "norm": "minmax",
+    "centring": false
+   },
+   "priority": {
+    "mode": "additive",
+    "alpha": 0.5,
+    "beta": 0.5
+   },
+   "training": {
+    "run_name": "recon_paper_10k_mlp3_paper",
+    "epochs": 30,
+    "lr": 0.0001,
+    "batch_size": 73728,
+    "files_per_shard": 128,
+    "optimizer": "adamw",
+    "weight_decay": null,
+    "scheduler": "warmup_cosine",
+    "warmup_ratio": 0.05,
+    "min_lr_ratio": 0.01,
+    "grad_clip": 1.0,
+    "loss_reduction": "mean",
+    "patience": 10,
+    "min_delta": 0.001,
+    "seed": 42,
+    "num_workers": 4,
+    "val_fraction": 0.05,
+    "fixed_val_images": "configs/splits/coco_pilot_val500.json"
+   },
+   "strategy": {
+    "name": "hard_threshold",
+    "top_k": 144
+   },
+   "checkpoints_dir": "checkpoints",
+   "output_dir": "results/paper_10k_mlp3_paper/"
+  }
+ },
+ "strategies": [
+  {
+   "id": "baseline",
+   "kind": "baseline",
+   "seed": null,
+   "spec": {}
+  },
+  {
+   "id": "identity",
+   "kind": "identity",
+   "seed": null,
+   "spec": {}
+  },
+  {
+   "id": "ht144",
+   "kind": "ht",
+   "seed": null,
+   "spec": {
+    "k": 144,
+    "position_mode": "original"
+   }
+  },
+  {
+   "id": "random144_s0",
+   "kind": "random",
+   "seed": 0,
+   "spec": {
+    "k": 144,
+    "seed": 0,
+    "position_mode": "original"
+   }
+  },
+  {
+   "id": "random144_s1",
+   "kind": "random",
+   "seed": 1,
+   "spec": {
+    "k": 144,
+    "seed": 1,
+    "position_mode": "original"
+   }
+  },
+  {
+   "id": "random144_s2",
+   "kind": "random",
+   "seed": 2,
+   "spec": {
+    "k": 144,
+    "seed": 2,
+    "position_mode": "original"
+   }
+  }
+ ],
+ "strategy_order": [
+  "baseline",
+  "identity",
+  "ht144",
+  "random144_s0",
+  "random144_s1",
+  "random144_s2"
+ ],
+ "prompt": "USER: <image>\n{q} When the provided information is insufficient, respond with 'Unanswerable'. Answer the question using a single word or phrase. ASSISTANT:",
+ "generation": {
+  "max_new_tokens": 16,
+  "do_sample": false
+ },
+ "note": "RandomSelect is reproducible only within the same Python version and implementation (see environment)",
+ "schema_version": 1,
+ "fingerprint": "a32bac83e83a75a0cf5c4d0c33878bbcf616a16889da1ae1b630de39ecaea165",
+ "status": "complete",
+ "created_utc": "2026-11-29T00:35:10.086907Z",
+ "models": {
+  "llava": {
+   "name": "llava-hf/llava-1.5-7b-hf",
+   "precision": "fp16",
+   "name_or_path": "llava-hf/llava-1.5-7b-hf",
+   "commit_hash": "b234b804b114d9e37bb655e11cbbb5f5e971b7a9",
+   "dtype": "torch.float16"
+  },
+  "clip": {
+   "name": "ViT-L-14-336-quickgelu",
+   "pretrained": "openai"
+  }
+ },
+ "resident_alloc_mib_after_load": 13576.5,
+ "n_complete": 1000,
+ "n_selected": 1000,
+ "error": null,
+ "completed_utc": "2026-11-29T01:05:16.637624Z"
+}
