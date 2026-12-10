@@ -2,7 +2,9 @@
 Tests for scripts/run_ladp_eval.py (Stage 2C CLI), end to end on the tiny random LLaVA with a mock environment (no real model, no real data, no checkpoint,
 no download).  Verified: dry run, a complete run and every output file, metadata (Python version and implementation, packages, git, checkpoint, dataset,
 resolved configuration), resume / duplicate protection / mismatch refusal, interruption and recovery, recorded errors with a safe stop, the held-out
-boundary at every entry point, the approved-checkpoint rule, offline mode and the absence of any held-out switch.
+boundary at every entry point, the approved-checkpoint rule, offline mode and the absence of any held-out switch.  The remediation of PR #20 adds: the fingerprint
+scheme 2 (source-file hashes and the whole base configuration instead of the Git commit), the provenance block, maturity label and answerability metrics in a new
+run's summary, the recorded failure of a model load or of a crash, the late SIGINT handler and the strict reference-predictions file.
 """
 import csv
 import importlib.util
@@ -114,7 +116,7 @@ def test_metadata_records_everything_needed_to_reproduce_the_run(proj):
     assert d["annotations_sha256"] == es.sha256_file(tmp / "data/vizwiz/val.json") and d["heldout_start"] == 3800 and d["n_selected"] == 6 and d["split"] == "tuning"
     assert d["selection"] == {"first": 6} and d["indices_sha256"] == md.indices_hash(range(6)) and d["n_records_in_file"] == 3810 and d["max_selected_index_below_heldout"]
     assert m["config"]["evaluation"]["strategies"][0] == {"id": "baseline", "name": "baseline"} and m["config"]["base_config"]["loss"]["reconstructor"] == "mlp3_paper"
-    assert m["config"]["evaluation_file_sha256"] == es.sha256_file(path) and m["strategy_order"] == ["baseline", "identity", "sr", "hrr1"]
+    assert m["config"]["evaluation_file_sha256"] == md.config_file_sha256(path) and m["strategy_order"] == ["baseline", "identity", "sr", "hrr1"]
     assert m["prompt"].startswith("USER: <image>") and m["generation"] == {"max_new_tokens": 16, "do_sample": False}
     assert m["fingerprint"] == es.fingerprint_of(m["fingerprint_inputs"]) and m["fingerprint_inputs"]["python"] == {"version": sys.version.split()[0], "implementation": "CPython"}
     assert "RandomSelect is reproducible only within the same Python version" in m["note"] and m["argv"][0] == "--config"
@@ -186,7 +188,7 @@ def test_resume_with_another_python_or_package_version_is_refused(proj, monkeypa
         e["packages"] = {**e["packages"], "torch": "0.0.0"}
         return e
     assert run(["--config", str(path), "--resume"], tiny_env(environment_info=other_torch), tmp) == cli.EXIT_STORE
-    assert run(["--config", str(path), "--resume"], tiny_env(git_info=lambda r: {"available": True, "commit": "d" * 40}), tmp) == cli.EXIT_STORE      # another code revision
+    assert run(["--config", str(path), "--resume"], tiny_env(git_info=lambda r: {"available": True, "commit": "d" * 40}), tmp) == cli.EXIT_OK     # the commit is informational only
     assert run(["--config", str(path), "--resume"], tiny_env(checkpoint_info=lambda b, n: {**fake_checkpoint_info(b, n), "best_sha256": "0" * 64}), tmp) == cli.EXIT_STORE
 
 
@@ -205,7 +207,7 @@ def test_a_keyboard_interrupt_leaves_a_resumable_run_without_duplicates(proj):
     with pytest.raises(KeyboardInterrupt):
         run(["--config", str(path)], tiny_env(scorer_wrapper=Interrupting), tmp)
     out = tmp / "out"
-    assert not (out / ".lock").exists() and not (out / "DONE").exists() and json.loads((out / "metadata.json").read_text())["status"] == "running"
+    assert not (out / ".lock").exists() and not (out / "DONE").exists() and json.loads((out / "metadata.json").read_text())["status"] == "interrupted"
     assert len(read_rows(out)) == 3 * 4                                                          # 3 whole samples, nothing half-written
     assert run(["--config", str(path), "--resume"], tiny_env(), tmp) == cli.EXIT_OK
     rows = read_rows(out)
@@ -375,3 +377,251 @@ def test_a_non_ascii_console_message_never_crashes_the_run(tmp_path, monkeypatch
     monkeypatch.setattr("builtins.print", ascii_only_print)
     assert run(["--config", str(path)], tiny_env(scorer_wrapper=Unicode), tmp_path) == cli.EXIT_ERROR_STOP      # printing the message must not raise
     assert "scoring failed" in (tmp_path / "out" / "run.log").read_text(encoding="utf-8")
+
+
+# ============================================================================ PR #20 remediation: fingerprint scheme 2 (M4), provenance and label (M1, M3), failure handling (m2), reference file (m1)
+def _all_strings(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            yield from _all_strings(k)
+            yield from _all_strings(v)
+    elif isinstance(obj, (list, tuple)):
+        for v in obj:
+            yield from _all_strings(v)
+
+
+def read_meta(tmp, out="out"):
+    return json.loads((tmp / out / "metadata.json").read_text(encoding="utf-8"))
+
+
+def test_the_git_commit_is_informational_only_and_committing_never_blocks_a_resume(proj):
+    path, tmp = proj
+    assert run(["--config", str(path)], tiny_env(), tmp) == cli.EXIT_OK
+    first = read_meta(tmp)
+    assert "git_commit" not in first["fingerprint_inputs"] and first["fingerprint_scheme"] == 2 == first["fingerprint_inputs"]["fingerprint_scheme"]
+    assert first["git"]["commit"] == "c" * 40                                                    # recorded, but not part of the fingerprint
+    other = tiny_env(git_info=lambda root: {"available": True, "commit": "d" * 40, "branch": "other", "tracked_modified": ["x.py"], "untracked": ["y.py"]})
+    assert run(["--config", str(path), "--resume"], other, tmp) == cli.EXIT_OK                   # another commit, a dirty tree: the same code, so it resumes
+    assert read_meta(tmp)["fingerprint"] == first["fingerprint"]
+
+
+def test_the_fingerprint_covers_every_source_file_by_content(proj):
+    path, tmp = proj
+    run(["--config", str(path)], tiny_env(), tmp)
+    keys = [k for k in read_meta(tmp)["fingerprint_inputs"] if k.startswith("code/")]
+    assert keys == [f"code/{p}" for p in md.source_hashes(ROOT)] and "code/src/ladp_eval.py" in keys and "code/scripts/run_ladp_eval.py" in keys
+    assert cli.default_env().source_hashes is md.source_hashes
+
+
+@pytest.mark.parametrize("change", ["edit", "add", "remove"])
+def test_a_resume_after_a_source_change_is_refused_and_names_the_file(proj, capsys, change):
+    path, tmp = proj
+    real = md.source_hashes(ROOT)
+    assert run(["--config", str(path)], tiny_env(source_hashes=lambda root: real), tmp) == cli.EXIT_OK
+    changed = dict(real)
+    if change == "edit":
+        changed["src/ladp_eval.py"] = "0" * 64
+    elif change == "add":
+        changed["src/a_new_module.py"] = "1" * 64
+    else:
+        del changed["src/ladp_eval.py"]
+    before = {f.name: f.read_bytes() for f in (tmp / "out").iterdir()}
+    capsys.readouterr()
+    assert run(["--config", str(path), "--resume"], tiny_env(source_hashes=lambda root: changed), tmp) == cli.EXIT_STORE
+    err = capsys.readouterr().err
+    assert "run directory problem" in err and ("code/src/a_new_module.py" if change == "add" else "code/src/ladp_eval.py") in err
+    assert {f.name: f.read_bytes() for f in (tmp / "out").iterdir()} == before                  # nothing was touched
+
+
+@pytest.mark.parametrize("section", [{"priority": {"mode": "additive", "alpha": 0.9, "beta": 0.1}}, {"relevance": {"scorer": "clip_cosine", "norm": "rank"}},
+                                     {"loss": {"reconstructor": "mlp3_paper", "norm": "per_image"}}])
+def test_the_whole_base_configuration_is_in_the_fingerprint_not_only_the_clip_and_llava_sections(proj, capsys, section):
+    path, tmp = proj
+    assert run(["--config", str(path)], tiny_env(), tmp) == cli.EXIT_OK
+    base = tmp / "configs" / "base.yaml"
+    cfg = yaml.safe_load(base.read_text(encoding="utf-8"))
+    cfg.update(section)                                                                         # these sections change S, so they change the results
+    base.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    capsys.readouterr()
+    assert run(["--config", str(path), "--resume"], tiny_env(), tmp) == cli.EXIT_STORE
+    assert "base_config_sha256" in capsys.readouterr().err
+
+
+def test_a_directory_written_with_the_first_fingerprint_scheme_cannot_be_resumed(proj, capsys):
+    path, tmp = proj
+    assert run(["--config", str(path)], tiny_env(), tmp) == cli.EXIT_OK
+    meta_path = tmp / "out" / "metadata.json"
+    m = json.loads(meta_path.read_text(encoding="utf-8"))
+    m["fingerprint_inputs"].pop("fingerprint_scheme")                                            # what a first-scheme directory looks like
+    m.pop("fingerprint_scheme")
+    meta_path.write_text(json.dumps(m), encoding="utf-8")
+    before = meta_path.read_bytes()
+    capsys.readouterr()
+    assert run(["--config", str(path), "--resume"], tiny_env(), tmp) == cli.EXIT_STORE
+    err = capsys.readouterr().err
+    assert "fingerprint scheme 1" in err and "start a new output directory" in err and meta_path.read_bytes() == before
+
+
+def test_the_summary_of_a_new_run_carries_the_provenance_the_label_and_the_answerability_metrics(proj):
+    path, tmp = proj
+    assert run(["--config", str(path)], tiny_env(), tmp) == cli.EXIT_OK
+    meta, s = read_meta(tmp), json.loads((tmp / "out" / "summary.json").read_text(encoding="utf-8"))
+    p = s["provenance"]
+    assert p["kind"] == "run_provenance" and p["fingerprint_scheme"] == 2 and p["run_fingerprint"] == meta["fingerprint"]
+    assert p["code"]["identity_recorded_at_run_time"] is True and p["code"]["files"] == md.source_hashes(ROOT) and p["code"]["sha256"] == md.code_sha256(p["code"]["files"])
+    assert p["code"]["sha256"] == meta["code"]["sha256"]
+    assert p["checkpoint"]["best_sha256"] == es.sha256_file(tmp / "checkpoints/recon_paper_10k_mlp3_paper/best.pt") and p["checkpoint"]["weights_fingerprint"] == "m" * 64
+    assert p["checkpoint"]["norm_stats_sha256"] == es.sha256_file(tmp / "checkpoints/recon_paper_10k_mlp3_paper/norm_stats.pt")
+    e = p["environment"]
+    assert e["python_version"] == sys.version.split()[0] and e["python_implementation"] == "CPython" and e["packages"]["torch"] == torch.__version__
+    assert set(e["packages"]) == set(md.FINGERPRINT_PACKAGES)
+    assert p["dataset"]["indices_sha256"] == md.indices_hash(range(6)) and p["dataset"]["annotations_sha256"] == es.sha256_file(tmp / "data/vizwiz/val.json")
+    assert "annotations_path" not in p["dataset"] and "images_dir" not in p["dataset"]
+    assert p["configuration"]["evaluation"]["base_config"] == "base.yaml"                       # a path outside the repository is reduced to its file name
+    assert p["configuration"]["evaluation_file_sha256"] == md.config_file_sha256(path) and p["git_informational"]["commit"] == "c" * 40
+    assert md.find_local_paths(s) == []                                                          # nothing in it is a local path (checked on the parsed strings: JSON text escapes backslashes)
+    assert not any(str(tmp) in x or sys.executable in x for x in _all_strings(s))
+    assert s["maturity"] == {"label": "exploratory", "note": ev.MATURITY_NOTE} and meta["maturity"] == "exploratory"
+    assert all("answerability" in v and v["answerability"]["n_answerable"] + v["answerability"]["n_ground_truth_unanswerable"] == 6 for v in s["strategies"].values())
+
+
+def test_the_maturity_is_exploratory_or_preliminary_and_never_confirmatory(proj):
+    path, tmp = proj
+    assert run(["--config", str(path), "--maturity", "preliminary"], tiny_env(), tmp) == cli.EXIT_OK
+    assert json.loads((tmp / "out" / "summary.json").read_text())["maturity"]["label"] == "preliminary" and read_meta(tmp)["maturity"] == "preliminary"
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--config", str(path), "--maturity", "confirmatory"], tiny_env())
+    assert e.value.code == 2
+
+
+def test_the_dry_run_prints_the_code_identity_and_the_fingerprint_scheme(proj, capsys):
+    path, tmp = proj
+    assert run(["--config", str(path), "--dry-run"], tiny_env(), tmp) == cli.EXIT_OK
+    out = capsys.readouterr().out
+    assert "code: " in out and "code_sha256" in out and "fingerprint (scheme 2)" in out and "maturity=exploratory" in out
+
+
+def test_a_model_load_failure_is_recorded_releases_the_lock_and_stays_resumable(proj, capsys):
+    path, tmp = proj
+
+    def boom(*a):
+        raise RuntimeError("CUDA out of memory while loading the model")
+    assert run(["--config", str(path)], tiny_env(make_runner_and_scorer=boom), tmp) == cli.EXIT_RUNTIME
+    out = tmp / "out"
+    m = read_meta(tmp)
+    assert m["status"] == "failed" and m["error"]["status"] == "failed" and m["error"]["error_type"] == "RuntimeError"
+    assert "out of memory while loading" in m["error"]["error_message"] and m["error"]["phase"] == "load_or_run"
+    assert not (out / ".lock").exists() and not (out / "DONE").exists() and read_rows(out) == [] and not (out / "summary.json").exists()
+    assert "FAILED" in (out / "run.log").read_text(encoding="utf-8") and "RuntimeError" in capsys.readouterr().err        # the traceback is printed too
+    assert run(["--config", str(path), "--resume"], tiny_env(), tmp) == cli.EXIT_OK and (out / "DONE").exists()
+    assert read_meta(tmp)["status"] == "complete" and len(read_rows(out)) == 24
+
+
+def test_a_keyboard_interrupt_while_the_models_load_is_recorded_and_propagates(proj):
+    path, tmp = proj
+
+    def interrupted(*a):
+        raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt):
+        run(["--config", str(path)], tiny_env(make_runner_and_scorer=interrupted), tmp)
+    out = tmp / "out"
+    m = read_meta(tmp)
+    assert m["status"] == "interrupted" and m["error"]["error_type"] == "KeyboardInterrupt" and not (out / ".lock").exists() and not (out / "DONE").exists()
+    assert run(["--config", str(path), "--resume"], tiny_env(), tmp) == cli.EXIT_OK and read_meta(tmp)["status"] == "complete"
+
+
+def test_a_crash_outside_the_per_strategy_handling_is_recorded_as_failed_with_nothing_half_written(proj):
+    path, tmp = proj
+    from PIL import Image
+    n = {"i": 0}
+
+    def flaky(p):
+        n["i"] += 1
+        if n["i"] == 3:
+            raise OSError("disk read error")
+        return Image.open(p).convert("RGB")
+    assert run(["--config", str(path)], tiny_env(load_image=flaky), tmp) == cli.EXIT_RUNTIME
+    out = tmp / "out"
+    m = read_meta(tmp)
+    assert m["status"] == "failed" and m["error"]["error_type"] == "OSError" and not (out / ".lock").exists() and not (out / "DONE").exists()
+    assert len(read_rows(out)) == 2 * 4                                                          # two whole samples, nothing of the third
+    assert run(["--config", str(path), "--resume"], tiny_env(), tmp) == cli.EXIT_OK
+    rows = read_rows(out)
+    assert len(rows) == 24 and len({r["run_key"] for r in rows}) == 24
+
+
+def test_the_sigint_handler_is_installed_only_after_the_models_are_loaded(proj):
+    import signal
+    path, tmp = proj
+    seen = {}
+    original = signal.getsignal(signal.SIGINT)
+
+    def make_env():
+        env = tiny_env()
+        inner = env.make_runner_and_scorer
+
+        def make(base_path, base_cfg, device):
+            seen["handler_while_loading"] = signal.getsignal(signal.SIGINT)
+            return inner(base_path, base_cfg, device)
+        env.make_runner_and_scorer = make
+        return env
+    assert run(["--config", str(path)], make_env(), tmp) == cli.EXIT_OK
+    assert seen["handler_while_loading"] is original                                            # while loading, Ctrl-C behaves as usual (it interrupts at once)
+    assert signal.getsignal(signal.SIGINT) is original
+
+
+def test_a_malformed_reference_file_fails_the_run_before_the_model_is_loaded(proj, capsys):
+    path, tmp = proj
+    ref = tmp / "ref.jsonl"
+    ref.write_bytes(b'{"idx": 0, "pred": "a"}\n{"no": "index"}\n')
+    env = tiny_env()
+    assert run(["--config", str(path), "--compare-baseline", str(ref)], env, tmp) == cli.EXIT_CONFIG
+    assert env.made["n"] == 0 and not (tmp / "out").exists() and "no recognisable" in capsys.readouterr().err
+
+
+def test_the_reference_coverage_is_logged_and_recorded_in_the_summary(proj):
+    path, tmp = proj
+    ref = tmp / "ref.jsonl"
+    ref.write_bytes(b'{"idx": 0, "pred": "REF"}\n{"pred": "x", "idx": 1}\n')                    # swapped key order must work; indices 2..5 are absent
+    assert run(["--config", str(path), "--compare-baseline", str(ref)], tiny_env(), tmp) == cli.EXIT_OK
+    s = json.loads((tmp / "out" / "summary.json").read_text(encoding="utf-8"))
+    assert s["baseline_reproduction"]["compared"] == 2 and s["baseline_reproduction"]["reference_requested"] == 6
+    log = (tmp / "out" / "run.log").read_text(encoding="utf-8")
+    assert "reference predictions: 2 of 6 requested indices found" in log and "4 requested indices are missing" in log
+
+
+def test_the_script_imports_neither_transformers_nor_the_hub_before_it_forces_offline_mode():
+    import subprocess
+    code = ("import sys, importlib.util; sys.path.insert(0, r'%s'); spec = importlib.util.spec_from_file_location('run_ladp_eval', r'%s'); "
+            "m = importlib.util.module_from_spec(spec); sys.modules['run_ladp_eval'] = m; spec.loader.exec_module(m); "
+            "print('IMPORTED', 'transformers' in sys.modules, 'huggingface_hub' in sys.modules)" % (ROOT, ROOT / "scripts" / "run_ladp_eval.py"))
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300)
+    assert out.returncode == 0, out.stderr[-500:]
+    assert out.stdout.strip().splitlines()[-1] == "IMPORTED False False"                         # a later import then sees HF_HUB_OFFLINE
+
+
+def test_the_run_log_is_closed_after_every_kind_of_exit(proj, monkeypatch):
+    import builtins
+    path, tmp = proj
+    opened = []
+    real_open = builtins.open
+
+    def tracking(file, *a, **k):
+        f = real_open(file, *a, **k)
+        if str(file).endswith("run.log"):
+            opened.append(f)
+        return f
+    monkeypatch.setattr(builtins, "open", tracking)
+
+    def boom(*a):
+        raise RuntimeError("load failed")
+
+    def interrupted(*a):
+        raise KeyboardInterrupt
+    assert run(["--config", str(path)], tiny_env(), tmp, out="ok") == cli.EXIT_OK                                  # a normal finish
+    assert run(["--config", str(path)], tiny_env(make_runner_and_scorer=boom), tmp, out="failed") == cli.EXIT_RUNTIME     # a recorded failure
+    with pytest.raises(KeyboardInterrupt):
+        run(["--config", str(path)], tiny_env(make_runner_and_scorer=interrupted), tmp, out="interrupted")                # a hard abort
+    assert len(opened) == 3 and all(f.closed for f in opened)
