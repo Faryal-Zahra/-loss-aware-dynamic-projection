@@ -54,9 +54,10 @@ Dependencies:
 
 from __future__ import annotations
 
+import copy
 import logging
 import math
-from typing import List
+from typing import List, Optional
 
 import torch
 import torch.nn.functional as F
@@ -361,6 +362,163 @@ class CLIPRelevanceScorer:
             "mean": float(R_f.mean().item()),
             "std": float(R_f.std().item()),
         }
+
+
+# ---------------------------------------------------------------------------
+# Dense (ClearCLIP / MaskCLIP-style) relevance — repair of the dense CLIP map
+# ---------------------------------------------------------------------------
+#
+# Why: ``CLIPRelevanceScorer`` reads the FINAL block's output tokens as patch embeddings.  On VizWiz that map is
+# anti-correlated with the answer-grounding masks (mean AUROC 0.33, see LADP_ROOT_CAUSE_REPORT.md): CLIP's raw
+# patch-text similarity is known to be "opposite" (CLIP Surgery, arXiv 2304.05653).  ClearCLIP (arXiv 2407.12442)
+# and MaskCLIP (Zhou et al., ECCV 2022) change only the LAST block:
+#
+#   input   H  = hidden_states[-2] WITH the CLS token, i.e. the input of the tower's last block      (1 + N, width)
+#   clearclip  o = out_proj( softmax(q q^T * scale) v )   q-q attention, NO residual, NO FFN
+#   maskclip   o = out_proj( v )                          value path only
+#   R_i = cos( ln_post(o_i) W_proj , q_CLIP )             the same ln_post / W_proj / text embedding as before
+#
+# Nothing is trained.  The block is LLaVA's own last vision block (the one that produced the final-layer tokens
+# from H), copied once to float32 on the CPU (about 50 MB).  Everything here runs in float32: the fp16 q.q softmax
+# is overflow-prone because a token's own q.q is large.
+
+DENSE_VARIANTS = ("clearclip", "maskclip")
+
+
+def _locate_last_layer(tower):
+    """The last encoder layer of a CLIP vision tower (``CLIPVisionModel``, ``CLIPVisionTransformer`` or a module holding ``encoder.layers``)."""
+    for path in (("vision_model", "encoder", "layers"), ("encoder", "layers"), ("layers",)):
+        cur = tower
+        for name in path:
+            cur = getattr(cur, name, None)
+            if cur is None:
+                break
+        else:
+            if len(cur) > 0:
+                return cur[-1]
+    raise ValueError(f"cannot find the encoder layers of {type(tower).__name__}; expected a CLIP vision tower")
+
+
+class LastVisionBlock:
+    """Float32 CPU copy of the LAST encoder block of LLaVA's CLIP vision tower (nothing is shared with the original, nothing is trainable)."""
+
+    def __init__(self, layer) -> None:
+        for name in ("layer_norm1", "self_attn", "layer_norm2", "mlp"):
+            if getattr(layer, name, None) is None:
+                raise ValueError(f"the encoder layer has no {name!r}; expected a CLIP encoder layer")
+        at = layer.self_attn
+        for name in ("q_proj", "k_proj", "v_proj", "out_proj", "num_heads", "head_dim"):
+            if getattr(at, name, None) is None:
+                raise ValueError(f"the attention module has no {name!r}; expected CLIP attention")
+        self.layer = copy.deepcopy(layer).float().cpu().eval()
+        for p in self.layer.parameters():
+            p.requires_grad_(False)
+        self.num_heads, self.head_dim = int(at.num_heads), int(at.head_dim)
+        self.scale = float(getattr(at, "scale", self.head_dim ** -0.5))
+        self.width = self.num_heads * self.head_dim
+
+    @classmethod
+    def from_vision_tower(cls, tower) -> "LastVisionBlock":
+        return cls(_locate_last_layer(tower))
+
+    @torch.no_grad()
+    def standard_forward(self, H: Tensor) -> Tensor:
+        """The ordinary block, written out by hand (residual, q-k attention, FFN).  Reproduces the tower's own last-layer output; used to check the block."""
+        x = _check_pre_last(H, self.width)
+        at, n = self.layer.self_attn, x.shape[0]
+        h = self.layer.layer_norm1(x)
+        sp = lambda t: t.view(n, self.num_heads, self.head_dim).transpose(0, 1)
+        q, k, v = sp(at.q_proj(h)), sp(at.k_proj(h)), sp(at.v_proj(h))
+        ctx = torch.softmax((q @ k.transpose(1, 2)) * self.scale, dim=-1) @ v
+        x = x + at.out_proj(ctx.transpose(0, 1).reshape(n, self.width))
+        return x + self.layer.mlp(self.layer.layer_norm2(x))
+
+
+def _check_pre_last(H, width: int) -> Tensor:
+    if not isinstance(H, Tensor) or not H.is_floating_point():
+        raise TypeError(f"H must be a floating-point tensor; got {type(H).__name__}")
+    if H.dim() != 2 or H.shape[0] < 2 or H.shape[1] != width:
+        raise ValueError(f"H must have shape (1 + N, {width}) with the CLS token first and N >= 1; got {tuple(H.shape)}")
+    x = H.detach().to("cpu", torch.float32)
+    if not bool(torch.isfinite(x).all()):
+        raise ValueError("H contains NaN or Inf")
+    return x
+
+
+@torch.no_grad()
+def dense_patch_embeddings(H: Tensor, block: LastVisionBlock, ln_post: torch.nn.Module, proj: Tensor,
+                           variant: str = "clearclip") -> Tensor:
+    """Patch embeddings in CLIP's joint space from the tower's pre-last-block tokens ``H`` ``(1 + N, width)``.
+
+    Returns ``(N, embed_dim)`` unit-norm rows (the CLS token is used as context and then dropped).
+    """
+    if variant not in DENSE_VARIANTS:
+        raise ValueError(f"variant must be one of {DENSE_VARIANTS}; got {variant!r}")
+    x = _check_pre_last(H, block.width)
+    at, n = block.layer.self_attn, x.shape[0]
+    h = block.layer.layer_norm1(x)
+    sp = lambda t: t.view(n, block.num_heads, block.head_dim).transpose(0, 1)       # (heads, n, head_dim)
+    v = sp(at.v_proj(h))
+    if variant == "maskclip":
+        ctx = v
+    else:                                                                              # clearclip: q-q attention
+        q = sp(at.q_proj(h))
+        ctx = torch.softmax((q @ q.transpose(1, 2)) * block.scale, dim=-1) @ v
+    o = at.out_proj(ctx.transpose(0, 1).reshape(n, block.width))[1:]                   # no residual, no FFN; drop CLS
+    w = getattr(ln_post, "weight", None)
+    z = ln_post(o.to(w.dtype if w is not None else torch.float32)).float() @ proj.float().to(o.device)
+    return F.normalize(z, p=2, dim=-1)
+
+
+class DenseRelevanceScorer:
+    """Per-patch relevance ``R_i = cos(dense patch embedding_i, q_CLIP)`` from the pre-last-block tokens (ClearCLIP / MaskCLIP style).
+
+    Shares the text encoder, ``ln_post`` and ``W_proj`` of a ``CLIPRelevanceScorer`` (``base``), so the text side is identical to the old scorer.
+    The last vision block comes from LLaVA's own tower: pass it as ``block`` or call :meth:`bind` / ``ScoreEngine.bind_vision_tower`` later.
+    """
+
+    needs_pre_last_block = True
+
+    def __init__(self, base: CLIPRelevanceScorer, variant: str = "clearclip", block: Optional[LastVisionBlock] = None) -> None:
+        if variant not in DENSE_VARIANTS:
+            raise ValueError(f"variant must be one of {DENSE_VARIANTS}; got {variant!r}")
+        self.base, self.variant, self.block = base, variant, None
+        if block is not None:
+            self.bind(block)
+
+    def bind(self, block) -> None:
+        """Attach the tower's last block (a ``LastVisionBlock``, or a vision tower from which it is extracted)."""
+        block = block if isinstance(block, LastVisionBlock) else LastVisionBlock.from_vision_tower(block)
+        if block.width != self.base.width:
+            raise ValueError(f"the vision block has width {block.width} but the CLIP scorer expects {self.base.width}")
+        self.block = block
+
+    @property
+    def width(self) -> int:
+        return self.base.width
+
+    @property
+    def embed_dim(self) -> int:
+        return self.base.embed_dim
+
+    def encode_question(self, question: str) -> Tensor:
+        return self.base.encode_question(question)
+
+    @torch.no_grad()
+    def patch_embeddings(self, H: Tensor) -> Tensor:
+        if self.block is None:
+            raise RuntimeError(f"the {self.variant} scorer has no vision block yet: bind it to LLaVA's vision tower "
+                               "(RunnerScorer does this; otherwise call ScoreEngine.bind_vision_tower(runner))")
+        return dense_patch_embeddings(H, self.block, self.base._ln_post, self.base._visual_proj, self.variant)
+
+    @torch.no_grad()
+    def compute(self, H: Tensor, q_clip: Tensor) -> Tensor:
+        """``(N,)`` cosines in [-1, 1].  ``H`` is ``hidden_states[-2]`` WITH the CLS token, shape ``(1 + N, width)`` (NOT the final-layer tokens)."""
+        q = q_clip.reshape(1, -1).float().to(self.base._visual_proj.device)
+        if q.shape[-1] != self.embed_dim:
+            raise ValueError(f"question embedding has {q.shape[-1]} dims; expected {self.embed_dim}")
+        P = self.patch_embeddings(H)
+        return (P.to(q.device) @ F.normalize(q, p=2, dim=-1).T).squeeze(-1)
 
 
 # ---------------------------------------------------------------------------

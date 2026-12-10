@@ -1,0 +1,12 @@
+# Proposed VQAv2 analysis plan.  Part of every run fingerprint; freeze it before the final run.  See docs/VQAV2_EVAL_PROTOCOL.md.
+# "random" is the mean of the seeds, per question.
+n_resamples: 10000
+seed: 20261208
+alpha: 0.05
+primary: {a: S_clearclip, b: random}
+secondary:                       # one family, Holm-adjusted
+  - {a: S_clearclip, b: centre}
+  - {a: S_clearclip, b: L}
+  - {a: S_clearclip, b: R_clearclip}
+  - {a: L, b: random}
+  - {a: L, b: contrast}

@@ -1,0 +1,7 @@
+{
+  "split": "final",
+  "applies_to": "the PRIMARY final analysis only; the run still scores these images and they are reported in the all-images sensitivity analysis",
+  "reason": "questions and majority answers of these images were viewed during a data check on 2026-12-08, before the split existed; no model output was involved",
+  "source": "research/vqav2_split_manifest/README.md",
+  "image_ids": [476005, 90138, 316323, 304165, 567253, 210221, 170038, 536168, 139007]
+}

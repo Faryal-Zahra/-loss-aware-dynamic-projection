@@ -67,6 +67,7 @@ class VisualFeatures:
     E: Tensor
     T: Tensor
     X: Tensor
+    H: Optional[Tensor] = None   # hidden_states[-2] WITH CLS (1 + N, dv): input of the last vision block (dense relevance); None if not returned
 
 
 @dataclass
@@ -204,7 +205,7 @@ class LlavaRunner:
             raise RuntimeError("Feature capture did not record E, T and X (no vision pass ran?).")
         if cap.n_calls != 1:
             raise RuntimeError(f"Expected exactly one vision pass, saw {cap.n_calls}.")
-        return VisualFeatures(E=cap.E, T=cap.T, X=cap.E_final)
+        return VisualFeatures(E=cap.E, T=cap.T, X=cap.E_final, H=cap.H)
 
     @torch.no_grad()
     def extract_features(self, prepared: Optional[PreparedInput] = None) -> VisualFeatures:

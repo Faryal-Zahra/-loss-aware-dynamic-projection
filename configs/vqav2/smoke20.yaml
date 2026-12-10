@@ -1,0 +1,19 @@
+# Smoke test: 20 development images, one question each.  NOT APPROVED TO RUN until approved separately.
+vqav2: {split: dev, select: {images: 20}, prompt: vqav2_short}
+evaluation:
+  name: vqav2_smoke20
+  base_config: configs/paper_10k_mlp3_paper_dualR.yaml
+  detail: lean
+  warmup: 2
+  on_error: stop
+  strategies:
+    - {id: baseline,    name: baseline}
+    - {id: identity,    name: identity}
+    - {id: random,      name: random, top_k: 144, seeds: [0, 1, 2]}
+    - {id: centre,      name: ht_map, map: centre, top_k: 144}
+    - {id: contrast,    name: ht_map, map: contrast, top_k: 144}
+    - {id: L,           name: ht_map, map: L, top_k: 144}
+    - {id: R,           name: ht_map, map: R, top_k: 144}
+    - {id: R_clearclip, name: ht_map, map: R_clearclip, top_k: 144}
+    - {id: S,           name: ht_map, map: S, top_k: 144}
+    - {id: S_clearclip, name: ht_map, map: S_clearclip, top_k: 144}

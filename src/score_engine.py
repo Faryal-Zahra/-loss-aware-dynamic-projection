@@ -55,7 +55,7 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Mapping, Optional
 
 import torch
 from torch import Tensor
@@ -147,6 +147,9 @@ class PatchScores:
     R_bar: Tensor      # normalised relevance in [0, 1]
     S: Tensor          # priority score in [0, 1]
     meta: dict = field(default_factory=dict)
+    # Alternative relevance variants computed in the SAME pass (config ``relevance.extra``): ``R_<name>``, ``R_bar_<name>``
+    # and ``S_<name>`` (same L_bar, same priority formula).  Empty by default, so old code and old results are unaffected.
+    extra: dict = field(default_factory=dict)
 
 
 class ScoreEngine:
@@ -169,6 +172,12 @@ class ScoreEngine:
     require_fingerprint : bool
         Refuse NormStats without a weights fingerprint (e.g. the FYP-1 pilot's) instead of
         only warning.
+    relevance_name : str
+        Name of the primary relevance variant (``clip_cosine`` = the original dense CLIP map; ``clearclip`` / ``maskclip``
+        = the repaired dense maps, which read ``H`` instead of ``X``).  Only used for ``meta``.
+    extra_relevance : mapping name -> scorer, optional
+        More relevance scorers evaluated in the same pass; their ``R``, ``R_bar`` and ``S`` go to ``PatchScores.extra``.
+        ``S`` for the primary scorer is unchanged.
     """
 
     def __init__(
@@ -181,9 +190,20 @@ class ScoreEngine:
         relevance_norm: str = "minmax",
         verify_pairing: bool = True,
         require_fingerprint: bool = False,
+        relevance_name: str = "clip_cosine",
+        extra_relevance: Optional[Mapping[str, Any]] = None,
     ) -> None:
         self.loss_estimator = loss_estimator
         self.relevance_scorer = relevance_scorer
+        self.relevance_name = str(relevance_name)
+        self.extra_relevance = dict(extra_relevance or {})
+        for nm, sc in self.extra_relevance.items():
+            if not isinstance(nm, str) or not nm.isidentifier():
+                raise ValueError(f"extra relevance names must be identifiers; got {nm!r}")
+            if nm == self.relevance_name:
+                raise ValueError(f"extra relevance {nm!r} is the primary variant; list only the additional ones")
+            if not (callable(getattr(sc, "compute", None)) and callable(getattr(sc, "encode_question", None))):
+                raise TypeError(f"extra relevance {nm!r} must provide encode_question() and compute()")
         self.normaliser = normaliser if normaliser is not None else Normaliser()
         self.priority = priority if priority is not None else PriorityModule()
         self.loss_norm = loss_norm
@@ -230,10 +250,20 @@ class ScoreEngine:
         """
         rel = cfg.get("relevance") or {}
         kind = str(_cfg_value(rel, "scorer", "clip_cosine")).lower()
-        if kind != "clip_cosine":
+        from .relevance_scorer import DENSE_VARIANTS
+        supported = ("clip_cosine",) + tuple(DENSE_VARIANTS)
+        if kind not in supported:
             raise NotImplementedError(
-                f"relevance.scorer={kind!r} is not supported by ScoreEngine; only 'clip_cosine'. "
+                f"relevance.scorer={kind!r} is not supported by ScoreEngine; only {', '.join(repr(k) for k in supported)}. "
                 "The LLM-space scorer is an ablation and needs the LLM's embedding table.")
+        extra_names = rel.get("extra")
+        extra_names = [] if extra_names is None else extra_names
+        if not isinstance(extra_names, (list, tuple)) or not all(isinstance(x, str) for x in extra_names):
+            raise ValueError(f"relevance.extra must be a list of variant names; got {extra_names!r}")
+        extra_names = [x.lower() for x in extra_names]
+        bad = [x for x in extra_names if x not in supported]
+        if bad or len(set(extra_names)) != len(extra_names) or kind in extra_names:
+            raise ValueError(f"relevance.extra must list distinct variants from {supported}, not the primary {kind!r}; got {extra_names}")
         if rel.get("centring"):
             raise NotImplementedError("relevance.centring is not implemented (it is read by no module).")
 
@@ -255,19 +285,56 @@ class ScoreEngine:
                 clip_model_name=str(_cfg_value(clip, "name", "ViT-L-14-336-quickgelu")),
                 pretrained=str(_cfg_value(clip, "pretrained", "openai")), device=clip_dev)
 
+        from .relevance_scorer import DenseRelevanceScorer
+        make = lambda name: relevance_scorer if name == "clip_cosine" else DenseRelevanceScorer(relevance_scorer, name)
+        # one CLIP model is shared by every variant, so the text side is identical
+        primary = make(kind)
+        extras = {name: make(name) for name in extra_names}
+
         pr = cfg.get("priority")
         priority = PriorityModule(mode=str(_cfg_value(pr, "mode", "additive")),
                                   alpha=float(_cfg_value(pr, "alpha", 0.5)),
                                   beta=float(_cfg_value(pr, "beta", 0.5)))
-        return cls(estimator, relevance_scorer, Normaliser(), priority,
+        return cls(estimator, primary, Normaliser(), priority,
                    loss_norm=str(_cfg_value(cfg.get("loss"), "norm", "robust")),
                    relevance_norm=str(_cfg_value(rel, "norm", "minmax")),
-                   verify_pairing=False)          # load_loss_estimator has just checked the pairing
+                   verify_pairing=False,          # load_loss_estimator has just checked the pairing
+                   relevance_name=kind, extra_relevance=extras)
+
+    # ------------------------------------------------------------------
+    def _relevance_scorers(self):
+        return [self.relevance_scorer] + list(self.extra_relevance.values())
+
+    @property
+    def needs_pre_last_block(self) -> bool:
+        """True if any relevance variant reads ``H`` (the dense ClearCLIP / MaskCLIP maps)."""
+        return any(getattr(sc, "needs_pre_last_block", False) for sc in self._relevance_scorers())
+
+    def bind_vision_tower(self, tower_or_runner) -> None:
+        """Give every dense relevance variant LLaVA's own last vision block (copied once to float32 on the CPU).
+
+        Accepts a vision tower, a LLaVA model or a ``LlavaRunner`` (anything with ``.model``).  Variants that are already bound are left alone.
+        """
+        pending = [sc for sc in self._relevance_scorers()
+                   if getattr(sc, "needs_pre_last_block", False) and getattr(sc, "block", None) is None]
+        if not pending:
+            return
+        from .relevance_scorer import LastVisionBlock
+        obj = tower_or_runner
+        if hasattr(obj, "model") and not hasattr(obj, "vision_model"):
+            from .feature_capture import _vision_and_projector
+            obj = _vision_and_projector(obj.model)[0]
+        elif hasattr(obj, "vision_tower") or hasattr(getattr(obj, "model", None), "vision_tower"):
+            from .feature_capture import _vision_and_projector
+            obj = _vision_and_projector(obj)[0]
+        block = LastVisionBlock.from_vision_tower(obj)
+        for sc in pending:
+            sc.bind(block)
 
     # ------------------------------------------------------------------
     @torch.no_grad()
     def score(self, E: Tensor, T: Tensor, X: Tensor, question: str,
-              q_clip: Optional[Tensor] = None) -> PatchScores:
+              q_clip: Optional[Tensor] = None, H: Optional[Tensor] = None) -> PatchScores:
         """Score the patches of one image for one question.
 
         Parameters
@@ -278,6 +345,8 @@ class ScoreEngine:
             ``ln_post`` — the relevance scorer's input (``LlavaFeatureCapture.E_final``).
         question : the VQA question.
         q_clip : optional precomputed question embedding (skips the text encoder).
+        H : (N + 1, dx) tower ``hidden_states[-2]`` WITH the CLS token (``LlavaFeatureCapture.H``): required only if a dense
+            relevance variant (ClearCLIP / MaskCLIP) is configured; ignored otherwise.
         """
         for name, t in (("E", E), ("T", T), ("X", X)):
             _require_float_tensor(t, name)
@@ -315,14 +384,32 @@ class ScoreEngine:
         _require_finite(L, "computed loss L", RuntimeError)
         L_bar = self.normaliser.normalise_loss(L, ns, mode=self.loss_norm)
 
-        # relevance (from X, not E)
+        # relevance (from X, not E; the dense variants read H, the input of the last vision block)
+        if self.needs_pre_last_block:
+            if H is None:
+                raise ValueError("a dense relevance variant (clearclip / maskclip) is configured and needs H = hidden_states[-2] with the CLS "
+                                 "token (LlavaFeatureCapture.H / VisualFeatures.H); it was not provided")
+            _require_float_tensor(H, "H")
+            if H.dim() != 2 or H.shape[0] != X.shape[0] + 1 or H.shape[1] != X.shape[1]:
+                raise ValueError(f"H must have shape ({X.shape[0] + 1}, {X.shape[1]}) = (1 + N, width); got {tuple(H.shape)}")
+            _require_finite(H, "H")
         q = q_clip if q_clip is not None else self.relevance_scorer.encode_question(question)
         _require_finite(q, "question embedding")
-        R = self.relevance_scorer.compute(X.float(), q).detach().float().cpu()
+        feed = lambda sc: H if getattr(sc, "needs_pre_last_block", False) else X
+        R = self.relevance_scorer.compute(feed(self.relevance_scorer).float(), q).detach().float().cpu()
         _require_finite(R, "computed relevance R", RuntimeError)
         R_bar = self.normaliser.normalise_relevance(R, mode=self.relevance_norm)
 
         S = self.priority.forward(L_bar, R_bar)
+        extra = {}
+        for name in sorted(self.extra_relevance):
+            sc = self.extra_relevance[name]
+            Rx = sc.compute(feed(sc).float(), q).detach().float().cpu()
+            _require_finite(Rx, f"computed relevance R[{name}]", RuntimeError)
+            Rx_bar = self.normaliser.normalise_relevance(Rx, mode=self.relevance_norm)
+            Sx = self.priority.forward(L_bar, Rx_bar)
+            _require_finite(Sx, f"computed score S[{name}]", RuntimeError)
+            extra[f"R_{name}"], extra[f"R_bar_{name}"], extra[f"S_{name}"] = Rx, Rx_bar, Sx
         for name, t in (("L_bar", L_bar), ("R_bar", R_bar), ("S", S)):
             _require_finite(t, f"computed score {name}", RuntimeError)
 
@@ -334,5 +421,6 @@ class ScoreEngine:
             # share of patches at / beyond the robust range (these tie after clipping)
             "frac_L_at_or_below_p5": float((L <= ns.L_p5).float().mean()) if robust else None,
             "frac_L_at_or_above_p95": float((L >= ns.L_p95).float().mean()) if robust else None,
+            "relevance_variant": self.relevance_name, "relevance_extra": sorted(self.extra_relevance),
         }
-        return PatchScores(L=L, R=R, L_bar=L_bar, R_bar=R_bar, S=S, meta=meta)
+        return PatchScores(L=L, R=R, L_bar=L_bar, R_bar=R_bar, S=S, meta=meta, extra=extra)

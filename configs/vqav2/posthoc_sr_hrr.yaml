@@ -1,0 +1,13 @@
+# POST-HOC, EXPLORATORY.  Run after the VQAv2 development and final results had been seen; nothing here was chosen on them and nothing is tuned.
+# SR and HRR with their existing parameters (the same as configs/experiments/vizwiz_sr.yaml / vizwiz_hrr.yaml), driven by the S_clearclip score.
+# FINAL split: locked by vqav2/guard.py (needs a freeze file naming this run's fingerprint).
+vqav2: {split: final, select: all, prompt: vqav2_short, score_map: S_clearclip}
+evaluation:
+  name: posthoc_sr_hrr
+  base_config: configs/paper_10k_mlp3_paper_dualR.yaml
+  detail: lean
+  warmup: 2
+  on_error: stop
+  strategies:
+    - {id: sr_amplify, name: soft_reweight, sr: {form: amplify, gamma: 0.5}}      # all 576 tokens, weights from S_clearclip
+    - {id: hrr_densest, name: highres_reencode, hrr: {crops: 1}}                  # 12x12 window with the largest S_clearclip mass, +576 crop tokens

@@ -17,7 +17,7 @@ Held-out protection (the boundary is 3800, never configurable upward, no CLI fla
   * ``load_annotations`` drops the records >= 3800 right after parsing the file (they are never indexed, logged or iterated);
   * the loop asserts ``idx < 3800`` before every image access; ``load_reference_predictions`` stops at the first row of index >= 3800 without parsing it.
 
-Latency / memory definitions (see the design in docs/STAGE2C1_AUDIT_AND_DESIGN.md)
+Latency / memory definitions (design notes are in the pull request description, not in the repository)
   * ``score_ms``   prepare + vision pass + g_phi + CLIP relevance for the sample (shared by all strategies);
   * ``gen_ms``     ``run_scored`` of ONE strategy, with ``torch.cuda.synchronize()`` before and after.  NOTE: baseline's ``generate`` runs the vision
                    tower itself, the token-based strategies reuse the tokens from scoring, so ``gen_ms`` is not like-for-like across them;
@@ -49,6 +49,8 @@ from .eval_store import SCHEMA_VERSION, ResultStore, check_strategy_ids, dumps_j
 from .pipeline_results import result_to_record, slim_result
 from .random_select import CONFIG_NAMES as RANDOM_NAMES
 from .random_select import random_strategy_from_config
+from . import ht_variants
+from . import hrr_b2
 from .vqa_eval import answer_strings, any_match, norm, vqa_acc
 
 HELDOUT_START = 3800
@@ -58,8 +60,13 @@ DEFAULT_WARMUP = 2
 MIB = 2 ** 20
 _ID = re.compile(r"^[A-Za-z0-9_.\-]+$")
 _EVAL_KEYS = frozenset({"name", "base_config", "samples", "strategies", "detail", "warmup", "on_error"})
-_ENTRY_KEYS = frozenset({"id", "name", "top_k", "position_mode", "sr", "hrr", "seeds"})
+_ENTRY_KEYS = frozenset({"id", "name", "top_k", "position_mode", "sr", "hrr", "seeds", "map"})
 _SAMPLE_MODES = ("first", "indices", "ranges", "random")
+# how much a run's numbers may be trusted.  "confirmatory" is deliberately NOT available: it needs a pre-registered hypothesis (a later stage).
+MATURITY_LEVELS = ("exploratory", "preliminary")
+MATURITY_NOTE = ("Not a confirmatory result: one run, no pre-registered hypothesis, no confidence intervals, strategy parameters untuned. Read the accuracy "
+                 "together with the answer-type breakdown, the answerable-only accuracy and the unanswerable-answer rate: on VizWiz a model that answers "
+                 "'unanswerable' more often gains accuracy on unanswerable questions without seeing more.")
 
 
 class EvalConfigError(ValueError):
@@ -177,6 +184,12 @@ def build_slots(entries: Sequence[StrategyEntry], runner: Any) -> List[Slot]:
             for seed in e.seeds:
                 st = random_strategy_from_config({"strategy": {"name": e.name, "seed": seed, **e.params}})
                 slots.append(Slot(f"{e.id}_s{seed}", e.id, st.name, seed, st, st.describe()))
+        elif e.name.lower() in ht_variants.NAMES:                 # HT driven by a named score map (S, S_clearclip, L, centre, contrast, ...)
+            st = ht_variants.strategy_from_config({"strategy": {"name": e.name, **e.params}})
+            slots.append(Slot(e.id, e.id, st.name, None, st, st.describe()))
+        elif e.name.lower() in hrr_b2.NAMES:                      # reduced-B2 HRR factorial (content x placement, fixed centre window)
+            st = hrr_b2.strategy_from_config({"strategy": {"name": e.name, **e.params}})
+            slots.append(Slot(e.id, e.id, st.name, None, st, st.describe()))
         else:
             st = lp.strategy_from_config(runner, {"strategy": {"name": e.name, **e.params}})
             slots.append(Slot(e.id, e.id, st.name, None, st, st.describe()))
@@ -285,29 +298,63 @@ def assert_tuning_index(idx: int, heldout_start: int = HELDOUT_START) -> None:
         raise EvalConfigError(f"refusing to touch sample index {idx!r}: only tuning indices 0..{heldout_start - 1} may be evaluated")
 
 
-_IDX_PREFIX = re.compile(rb'^\s*\{\s*"idx"\s*:\s*(\d+)')
+class ReferenceFormatError(ValueError):
+    """The reference-predictions file is not in the expected form (never skipped silently)."""
+
+
+@dataclass
+class ReferencePredictions:
+    predictions: Dict[int, str]                 # idx -> prediction, for the requested tuning indices that the file holds
+    requested: Tuple[int, ...]                  # the tuning indices that were asked for
+    missing: Tuple[int, ...]                    # requested but not found in the file
+
+
+_IDX_KEY = re.compile(rb'(?<!\\)"idx"\s*:\s*(\d+)')
+_IDX_SCAN_BYTES = 512
+
+
+def read_reference_predictions(path: Path, indices: Sequence[int], heldout_start: int = HELDOUT_START) -> ReferencePredictions:
+    """Predictions of an earlier baseline run (``results/baseline/predictions.jsonl``) for the requested tuning indices only.
+
+    The file must be in ascending ``idx`` order, one JSON object per line.  The index of a line is read from the ``"idx"`` field with a byte regex (any
+    key order); a line is JSON-decoded ONLY when its index is requested, and the scan stops at the first line whose index is >= ``heldout_start`` (or beyond the
+    largest requested index) WITHOUT decoding it, so no held-out prediction is ever decoded.  Anything unexpected below that point -- a line without an index,
+    an index out of order or repeated, an undecodable requested line, a requested line without a string ``pred`` -- raises ``ReferenceFormatError`` naming the
+    line instead of being skipped.  Requested indices that the file does not hold are reported in ``missing``."""
+    want = sorted(set(int(i) for i in indices))
+    for i in want:
+        assert_tuning_index(i, heldout_start)
+    wanted = set(want)
+    last = want[-1] if want else -1
+    out: Dict[int, str] = {}
+    previous = -1
+    with open(path, "rb") as fh:
+        for n, line in enumerate(fh, 1):
+            if not line.strip():
+                continue
+            m = _IDX_KEY.search(line[:_IDX_SCAN_BYTES])
+            if not m:
+                raise ReferenceFormatError(f"{path}: line {n} has no recognisable \"idx\" field in its first {_IDX_SCAN_BYTES} bytes; refusing to skip it")
+            i = int(m.group(1))
+            if i <= previous:
+                raise ReferenceFormatError(f"{path}: line {n} has idx {i} after idx {previous}: the file must be in strictly ascending idx order")
+            previous = i
+            if i >= heldout_start or i > last:
+                break
+            if i in wanted:
+                try:
+                    row = json.loads(line.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    raise ReferenceFormatError(f"{path}: line {n} (idx {i}) is not valid JSON: {e}") from None
+                if not isinstance(row, dict) or row.get("idx") != i or not isinstance(row.get("pred"), str):
+                    raise ReferenceFormatError(f"{path}: line {n} (idx {i}) must be an object with the same integer idx and a string pred")
+                out[i] = row["pred"]
+    return ReferencePredictions(out, tuple(want), tuple(i for i in want if i not in out))
 
 
 def load_reference_predictions(path: Path, indices: Sequence[int], heldout_start: int = HELDOUT_START) -> Dict[int, str]:
-    """Predictions of an earlier baseline run (``results/baseline/predictions.jsonl``) for the requested tuning indices only.  Each line's index is read
-    from its prefix; the scan stops at the first line whose index is >= ``heldout_start`` (or beyond the largest requested index) WITHOUT parsing it,
-    so no held-out prediction is ever decoded."""
-    want = set(int(i) for i in indices)
-    for i in want:
-        assert_tuning_index(i, heldout_start)
-    last = max(want) if want else -1
-    out: Dict[int, str] = {}
-    with open(path, "rb") as fh:
-        for line in fh:
-            m = _IDX_PREFIX.match(line)
-            if not m:
-                continue
-            i = int(m.group(1))
-            if i >= heldout_start or i > last:
-                break
-            if i in want:
-                out[i] = json.loads(line.decode("utf-8"))["pred"]
-    return out
+    """The predictions found by ``read_reference_predictions`` (kept for callers that only need the mapping)."""
+    return read_reference_predictions(path, indices, heldout_start).predictions
 
 
 # ============================================================================ metrics
@@ -378,6 +425,62 @@ def lean_detail(detail: Dict[str, Any]) -> Dict[str, Any]:
 
 def _round(x: Optional[float]) -> Optional[float]:
     return None if x is None else round(float(x), 3)
+
+
+def _ground_truth_unanswerable(row: Mapping[str, Any]) -> Optional[bool]:
+    """Whether the annotators' answer is "unanswerable": from the annotation's ``answerable`` flag, else from ``answer_type``; ``None`` if neither is there."""
+    a = row.get("answerable")
+    if a in (0, 1) and a is not None:
+        return a == 0
+    t = row.get("answer_type")
+    return (t == "unanswerable") if isinstance(t, str) else None
+
+
+class _AnswerabilityAcc:
+    """The answerable / unanswerable split of ONE strategy's ok rows.  Used by ``summarize`` (new runs) and ``derive_answerability`` (the annotation of
+    earlier runs), so both give the same numbers from the same rows."""
+
+    def __init__(self) -> None:
+        self.n = 0                                  # ok rows
+        self.acc_answerable: List[float] = []
+        self.acc_unanswerable: List[float] = []
+        self.n_unknown = 0
+        self.says_unanswerable = 0                  # predictions equal to "unanswerable" (all ok rows)
+        self.says_unanswerable_known = 0            # ... among rows whose answerability is known
+        self.true_positive = 0                      # says "unanswerable" and the annotators agree
+
+    def add(self, row: Mapping[str, Any]) -> None:
+        self.n += 1
+        says = row.get("pred_norm") == "unanswerable"
+        self.says_unanswerable += int(says)
+        gt_u = _ground_truth_unanswerable(row)
+        if gt_u is None:
+            self.n_unknown += 1
+            return
+        (self.acc_unanswerable if gt_u else self.acc_answerable).append(float(row["vqa_acc"]))
+        self.says_unanswerable_known += int(says)
+        self.true_positive += int(says and gt_u)
+
+    def result(self) -> Dict[str, Any]:
+        mean = lambda v: round(statistics.fmean(v), 4) if v else None
+        known = len(self.acc_answerable) + len(self.acc_unanswerable)
+        return {"n_answerable": len(self.acc_answerable), "n_ground_truth_unanswerable": len(self.acc_unanswerable), "n_answerability_unknown": self.n_unknown,
+                "vqa_acc_answerable_only": mean(self.acc_answerable), "vqa_acc_ground_truth_unanswerable_only": mean(self.acc_unanswerable),
+                "unanswerable_answer_rate": round(self.says_unanswerable / self.n, 4) if self.n else None,
+                "ground_truth_unanswerable_share": round(len(self.acc_unanswerable) / known, 4) if known else None,
+                "unanswerable_precision": round(self.true_positive / self.says_unanswerable_known, 4) if self.says_unanswerable_known else None,
+                "unanswerable_recall": round(self.true_positive / len(self.acc_unanswerable), 4) if self.acc_unanswerable else None}
+
+
+def derive_answerability(rows: Iterable[Mapping[str, Any]], heldout_start: int = HELDOUT_START) -> Dict[str, Dict[str, Any]]:
+    """``{strategy_id: answerability metrics}`` from stored result rows (only ``status == "ok"`` rows count).  A held-out row is refused."""
+    accs: Dict[str, _AnswerabilityAcc] = {}
+    for r in rows:
+        if r["idx"] >= heldout_start:
+            raise ValueError("a held-out row reached the answerability metrics")
+        if r["status"] == "ok":
+            accs.setdefault(r["strategy_id"], _AnswerabilityAcc()).add(r)
+    return {sid: a.result() for sid, a in accs.items()}
 
 
 def make_row(*, idx: int, image: str, ex: Mapping[str, Any], slot: Slot, status: str, record: Optional[Dict[str, Any]], error: Optional[BaseException],
@@ -542,10 +645,14 @@ def _stats(values: Sequence[float]) -> Optional[Dict[str, Any]]:
 
 
 def summarize(rows: Iterable[Mapping[str, Any]], slots: Sequence[Slot], *, n_selected: int, heldout_start: int, warmup: int,
-              reference: Optional[Mapping[int, str]] = None) -> Dict[str, Any]:
-    """Tuning-only aggregates.  Warm-up rows count in accuracy / tokens / memory, NOT in the latency statistics."""
+              reference: Optional[Mapping[int, str]] = None, reference_requested: Optional[int] = None, maturity: Optional[str] = None,
+              provenance: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Tuning-only aggregates.  Warm-up rows count in accuracy / tokens / memory, NOT in the latency statistics.  Every key that existed before the
+    answerability metrics, the maturity label and the provenance were added is unchanged (the earlier runs' summaries are still reproduced exactly)."""
+    if maturity is not None and maturity not in MATURITY_LEVELS:
+        raise ValueError(f"maturity must be one of {MATURITY_LEVELS}; got {maturity!r}")
     acc: Dict[str, Dict[str, Any]] = {s.strategy_id: dict(n=0, ok=0, err=0, oom=0, vqa=[], anym=[], by_type={}, vis=[], red=[], prompt=[], score=[], gen=[],
-                                                              e2e=[], pa=[], pr=[], delta=[], per_idx={}, matches=[]) for s in slots}
+                                                              e2e=[], pa=[], pr=[], delta=[], per_idx={}, matches=[], ans=_AnswerabilityAcc()) for s in slots}
     base_ids = [s.strategy_id for s in slots if s.kind == "baseline"]
     base_pred: Dict[int, str] = {}
     for r in rows:
@@ -559,6 +666,7 @@ def summarize(rows: Iterable[Mapping[str, Any]], slots: Sequence[Slot], *, n_sel
             a["err" if r["status"] == "error" else "oom"] += 1
             continue
         a["ok"] += 1
+        a["ans"].add(r)
         a["vqa"].append(r["vqa_acc"])
         a["anym"].append(1.0 if r["any_match"] else 0.0)
         a["by_type"].setdefault(r["answer_type"], []).append(r["vqa_acc"])
@@ -585,7 +693,7 @@ def summarize(rows: Iterable[Mapping[str, Any]], slots: Sequence[Slot], *, n_sel
                  "by_answer_type": {t: {"n": len(v), "vqa_acc": mean(v)} for t, v in sorted(a["by_type"].items(), key=lambda kv: str(kv[0]))},
                  "n_visual_tokens": _stats(a["vis"]), "token_reduction": _stats(a["red"]), "n_prompt_tokens": _stats(a["prompt"]),
                  "latency_ms_excluding_warmup": {"score": _stats(a["score"]), "gen": _stats(a["gen"]), "end_to_end": _stats(a["e2e"])},
-                 "peak_alloc_mib": _stats(a["pa"]), "peak_reserved_mib": _stats(a["pr"])}
+                 "peak_alloc_mib": _stats(a["pa"]), "peak_reserved_mib": _stats(a["pr"]), "answerability": a["ans"].result()}
         if base_per_idx and s.strategy_id != base_ids[0]:
             d = [a["per_idx"][i] - base_per_idx[i] for i in a["per_idx"] if i in base_per_idx]
             entry["paired_vs_baseline"] = {"n_pairs": len(d), "mean_delta_vqa_acc": mean(d)}
@@ -606,6 +714,12 @@ def summarize(rows: Iterable[Mapping[str, Any]], slots: Sequence[Slot], *, n_sel
         same = [i for i in both if reference[i] == base_pred[i]]
         summary["baseline_reproduction"] = {"compared": len(both), "identical_predictions": len(same),
                                             "differences": [{"idx": i, "ours": base_pred[i], "reference": reference[i]} for i in both if i not in same][:20]}
+        if reference_requested is not None:
+            summary["baseline_reproduction"]["reference_requested"] = int(reference_requested)
+    if maturity is not None:
+        summary["maturity"] = {"label": maturity, "note": MATURITY_NOTE}
+    if provenance is not None:
+        summary["provenance"] = dict(provenance)
     return summary
 
 
@@ -624,12 +738,14 @@ def _csv_text(header: Sequence[str], rows: Iterable[Sequence[Any]]) -> str:
 
 
 def write_derived(store: ResultStore, slots: Sequence[Slot], records: Sequence[Mapping[str, Any]], indices: Sequence[int], *, heldout_start: int,
-                  warmup: int, reference: Optional[Mapping[int, str]] = None) -> Dict[str, Any]:
+                  warmup: int, reference: Optional[Mapping[int, str]] = None, reference_requested: Optional[int] = None, maturity: Optional[str] = None,
+                  provenance: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """``results.csv``, ``samples.csv`` and ``summary.json`` from ``results.jsonl`` (the source of truth), each written atomically."""
     store.write_text("results.csv", _csv_text(RESULT_COLUMNS, ([r.get(c) for c in RESULT_COLUMNS] for r in store.iter_rows())))
     store.write_text("samples.csv", _csv_text(("idx", "image", "question", "answer_type", "answerable", "gt_answers_json"),
                                               ([i, records[i]["image"], records[i]["question"], records[i].get("answer_type"), records[i].get("answerable"),
                                                 dumps_json(answer_strings(records[i]["answers"]))] for i in indices)))
-    summary = summarize(store.iter_rows(), slots, n_selected=len(indices), heldout_start=heldout_start, warmup=warmup, reference=reference)
+    summary = summarize(store.iter_rows(), slots, n_selected=len(indices), heldout_start=heldout_start, warmup=warmup, reference=reference,
+                        reference_requested=reference_requested, maturity=maturity, provenance=provenance)
     store.write_json("summary.json", summary)
     return summary
