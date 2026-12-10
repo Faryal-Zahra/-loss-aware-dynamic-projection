@@ -1,0 +1,14 @@
+# Independent experiment (one LADP strategy only; HT, SR and HRR are never combined in one run).
+# VizWiz TUNING samples 0..999 (data.vizwiz_tuning_n = 1000; held-out boundary 3800 is enforced by the code and is not reachable).
+# Inference only, approved 10k mlp3_paper checkpoint.  Strategy parameters are the pilot50 values, UNCHANGED (not tuned on this data).
+evaluation:
+  name: vizwiz_sr_1000
+  base_config: configs/paper_10k_mlp3_paper.yaml
+  samples: {first: 1000}
+  detail: lean
+  warmup: 2
+  on_error: stop
+  strategies:
+    - {id: baseline,   name: baseline}
+    - {id: identity,   name: identity}
+    - {id: sr_amplify, name: soft_reweight, sr: {form: amplify, gamma: 0.5}}   # no random control exists for SR; identity (gamma 0) is its reference
