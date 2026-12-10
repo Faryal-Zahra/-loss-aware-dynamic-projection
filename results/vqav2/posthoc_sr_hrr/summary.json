@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "split": "vqav2-final",
+  "n_samples_selected": 12697,
+  "warmup_samples": 2,
+  "note": "all selected questions; planned comparisons and the final exclusions are applied by scripts/analyze_vqav2.py",
+  "strategies": {
+    "sr_amplify": {
+      "kind": "sr",
+      "seed": null,
+      "params": {
+        "form": "amplify",
+        "gamma": 0.5,
+        "w_min": null,
+        "renorm_mean_norm": false,
+        "score_map": "S_clearclip"
+      },
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.7484,
+      "any_match_rate": 0.8215,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.5383
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.693
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.9036
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 576.0,
+        "median": 576.0,
+        "p95": 576.0,
+        "min": 576.0,
+        "max": 576.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 606.0855,
+        "median": 606.0,
+        "p95": 610.0,
+        "min": 602.0,
+        "max": 622.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12691,
+          "mean": 78.5705,
+          "median": 78.22,
+          "p95": 87.874,
+          "min": 62.081,
+          "max": 214.336
+        },
+        "gen": {
+          "n": 12691,
+          "mean": 314.5129,
+          "median": 306.283,
+          "p95": 402.745,
+          "min": 238.894,
+          "max": 869.43
+        },
+        "end_to_end": {
+          "n": 12691,
+          "mean": 393.0834,
+          "median": 383.919,
+          "p95": 481.974,
+          "min": 305.294,
+          "max": 946.141
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 13946.766,
+        "median": 13946.715,
+        "p95": 13949.094,
+        "min": 13944.336,
+        "max": 13956.23
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14645.8767,
+        "median": 14646.0,
+        "p95": 14646.0,
+        "min": 14124.0,
+        "max": 14646.0
+      }
+    },
+    "hrr_densest": {
+      "kind": "hrr",
+      "seed": null,
+      "params": {
+        "n_crops": 1,
+        "side": 12,
+        "margin": 0,
+        "region": "densest",
+        "seed": 0,
+        "overlap_max": 0.5,
+        "top_k": 144,
+        "max_visual_tokens": 1728,
+        "grid": 24,
+        "patch": 14,
+        "score_map": "S_clearclip"
+      },
+      "n": 12697,
+      "n_ok": 12697,
+      "n_error": 0,
+      "n_oom": 0,
+      "vqa_acc": 0.7486,
+      "any_match_rate": 0.8213,
+      "by_answer_type": {
+        "number": {
+          "n": 1805,
+          "vqa_acc": 0.5555
+        },
+        "other": {
+          "n": 6229,
+          "vqa_acc": 0.69
+        },
+        "yes/no": {
+          "n": 4663,
+          "vqa_acc": 0.9017
+        }
+      },
+      "n_visual_tokens": {
+        "n": 12697,
+        "mean": 1152.0,
+        "median": 1152.0,
+        "p95": 1152.0,
+        "min": 1152.0,
+        "max": 1152.0
+      },
+      "token_reduction": {
+        "n": 12697,
+        "mean": -1.0,
+        "median": -1.0,
+        "p95": -1.0,
+        "min": -1.0,
+        "max": -1.0
+      },
+      "n_prompt_tokens": {
+        "n": 12697,
+        "mean": 1182.0855,
+        "median": 1182.0,
+        "p95": 1186.0,
+        "min": 1178.0,
+        "max": 1198.0
+      },
+      "latency_ms_excluding_warmup": {
+        "score": {
+          "n": 12691,
+          "mean": 78.5705,
+          "median": 78.22,
+          "p95": 87.874,
+          "min": 62.081,
+          "max": 214.336
+        },
+        "gen": {
+          "n": 12691,
+          "mean": 609.8533,
+          "median": 596.936,
+          "p95": 698.225,
+          "min": 440.827,
+          "max": 1190.732
+        },
+        "end_to_end": {
+          "n": 12691,
+          "mean": 688.4238,
+          "median": 676.495,
+          "p95": 778.822,
+          "min": 509.599,
+          "max": 1267.443
+        }
+      },
+      "peak_alloc_mib": {
+        "n": 12697,
+        "mean": 14290.0071,
+        "median": 14289.937,
+        "p95": 14292.315,
+        "min": 14287.558,
+        "max": 14301.992
+      },
+      "peak_reserved_mib": {
+        "n": 12697,
+        "mean": 14646.0,
+        "median": 14646.0,
+        "p95": 14646.0,
+        "min": 14646.0,
+        "max": 14646.0
+      }
+    }
+  },
+  "random_seed_aggregate": {},
+  "scorer": "vqav2-official-normalisation-always-v1"
+}

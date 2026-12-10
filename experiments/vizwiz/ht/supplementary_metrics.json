@@ -1,0 +1,190 @@
+{
+  "kind": "supplementary_metrics_derived_after_the_run",
+  "schema_version": 1,
+  "status": "DERIVED AFTER THE RUN from results.jsonl. These values are not part of the original run's measurements; summary.json is the unchanged original record.",
+  "original_summary": {
+    "file": "summary.json",
+    "sha256": "1ccacb5f398ee63e6b97602227510aeefad27ad6d6d3047675287b5eae31ff77",
+    "changed_by_this_tool": false
+  },
+  "derived_from": {
+    "results_jsonl_sha256": "8624901ce3006b9a5f6f79839b575c131cbfcd292068a26326d03991eab9c674",
+    "n_rows": 6000,
+    "script": "scripts/annotate_results.py",
+    "script_sha256": "f9a22de5e40d3b8c0cddfc587498e1d3cafe2f13c9b74eacab4f312fd8661636",
+    "ladp_eval_sha256": "23dcd5afac58ff5ae32716c9db0606d7c84191ab39bebf1ddbe16a1f2c0a44f2"
+  },
+  "verification": {
+    "method": "summary.json was recomputed from results.jsonl with the current summarize() and compared key by key (every key the run recorded: accuracy overall and per answer type, token statistics, latency, memory, seeds, identity match rate)",
+    "all_recorded_keys_equal": true,
+    "overall_accuracy": {
+      "baseline": {
+        "vqa_acc_in_summary_json": 0.5858,
+        "vqa_acc_recomputed_from_results_jsonl": 0.5858,
+        "n_ok_in_summary_json": 1000,
+        "n_ok_recomputed": 1000,
+        "equal": true
+      },
+      "identity": {
+        "vqa_acc_in_summary_json": 0.5858,
+        "vqa_acc_recomputed_from_results_jsonl": 0.5858,
+        "n_ok_in_summary_json": 1000,
+        "n_ok_recomputed": 1000,
+        "equal": true
+      },
+      "ht144": {
+        "vqa_acc_in_summary_json": 0.6309,
+        "vqa_acc_recomputed_from_results_jsonl": 0.6309,
+        "n_ok_in_summary_json": 1000,
+        "n_ok_recomputed": 1000,
+        "equal": true
+      },
+      "random144_s0": {
+        "vqa_acc_in_summary_json": 0.6389,
+        "vqa_acc_recomputed_from_results_jsonl": 0.6389,
+        "n_ok_in_summary_json": 1000,
+        "n_ok_recomputed": 1000,
+        "equal": true
+      },
+      "random144_s1": {
+        "vqa_acc_in_summary_json": 0.6238,
+        "vqa_acc_recomputed_from_results_jsonl": 0.6238,
+        "n_ok_in_summary_json": 1000,
+        "n_ok_recomputed": 1000,
+        "equal": true
+      },
+      "random144_s2": {
+        "vqa_acc_in_summary_json": 0.6352,
+        "vqa_acc_recomputed_from_results_jsonl": 0.6352,
+        "n_ok_in_summary_json": 1000,
+        "n_ok_recomputed": 1000,
+        "equal": true
+      }
+    },
+    "baseline_reproduction_recorded_by_the_original_run": {
+      "compared": 1000,
+      "identical_predictions": 1000,
+      "differences": []
+    }
+  },
+  "maturity": {
+    "label": "exploratory",
+    "note": "Not a confirmatory result: one run, no pre-registered hypothesis, no confidence intervals, strategy parameters untuned. Read the accuracy together with the answer-type breakdown, the answerable-only accuracy and the unanswerable-answer rate: on VizWiz a model that answers 'unanswerable' more often gains accuracy on unanswerable questions without seeing more.",
+    "reasons": [
+      "The run covers only tuning indices 0..999 (selection {'first': 1000}): not a representative sample.",
+      "44.8% of these samples are ground-truth unanswerable (the full tuning split: 32.6%, from results/baseline/summary.json): the 'Unanswerable' prior strongly affects accuracy here.",
+      "A single run: no confidence intervals, no hypothesis test, no confirmation set.",
+      "Strategy parameters are the illustrative pilot values and were not tuned."
+    ]
+  },
+  "metrics": {
+    "answerable": "annotation 'answerable' flag (falls back to answer_type != 'unanswerable')",
+    "unanswerable_answer_rate": "share of ok predictions whose normalised answer is 'unanswerable'",
+    "unanswerable_precision": "of the predictions that say 'unanswerable', the share the annotators also call unanswerable",
+    "unanswerable_recall": "of the ground-truth unanswerable samples, the share the model answers 'unanswerable'"
+  },
+  "strategies": {
+    "baseline": {
+      "kind": "baseline",
+      "seed": null,
+      "n_ok": 1000,
+      "vqa_acc_in_summary_json": 0.5858,
+      "answerability": {
+        "n_answerable": 552,
+        "n_ground_truth_unanswerable": 448,
+        "n_answerability_unknown": 0,
+        "vqa_acc_answerable_only": 0.4518,
+        "vqa_acc_ground_truth_unanswerable_only": 0.7509,
+        "unanswerable_answer_rate": 0.536,
+        "ground_truth_unanswerable_share": 0.448,
+        "unanswerable_precision": 0.5896,
+        "unanswerable_recall": 0.7054
+      }
+    },
+    "identity": {
+      "kind": "identity",
+      "seed": null,
+      "n_ok": 1000,
+      "vqa_acc_in_summary_json": 0.5858,
+      "answerability": {
+        "n_answerable": 552,
+        "n_ground_truth_unanswerable": 448,
+        "n_answerability_unknown": 0,
+        "vqa_acc_answerable_only": 0.4518,
+        "vqa_acc_ground_truth_unanswerable_only": 0.7509,
+        "unanswerable_answer_rate": 0.536,
+        "ground_truth_unanswerable_share": 0.448,
+        "unanswerable_precision": 0.5896,
+        "unanswerable_recall": 0.7054
+      }
+    },
+    "ht144": {
+      "kind": "ht",
+      "seed": null,
+      "n_ok": 1000,
+      "vqa_acc_in_summary_json": 0.6309,
+      "answerability": {
+        "n_answerable": 552,
+        "n_ground_truth_unanswerable": 448,
+        "n_answerability_unknown": 0,
+        "vqa_acc_answerable_only": 0.4402,
+        "vqa_acc_ground_truth_unanswerable_only": 0.8658,
+        "unanswerable_answer_rate": 0.693,
+        "ground_truth_unanswerable_share": 0.448,
+        "unanswerable_precision": 0.5411,
+        "unanswerable_recall": 0.8371
+      }
+    },
+    "random144_s0": {
+      "kind": "random",
+      "seed": 0,
+      "n_ok": 1000,
+      "vqa_acc_in_summary_json": 0.6389,
+      "answerability": {
+        "n_answerable": 552,
+        "n_ground_truth_unanswerable": 448,
+        "n_answerability_unknown": 0,
+        "vqa_acc_answerable_only": 0.4389,
+        "vqa_acc_ground_truth_unanswerable_only": 0.8853,
+        "unanswerable_answer_rate": 0.702,
+        "ground_truth_unanswerable_share": 0.448,
+        "unanswerable_precision": 0.5442,
+        "unanswerable_recall": 0.8527
+      }
+    },
+    "random144_s1": {
+      "kind": "random",
+      "seed": 1,
+      "n_ok": 1000,
+      "vqa_acc_in_summary_json": 0.6238,
+      "answerability": {
+        "n_answerable": 552,
+        "n_ground_truth_unanswerable": 448,
+        "n_answerability_unknown": 0,
+        "vqa_acc_answerable_only": 0.4341,
+        "vqa_acc_ground_truth_unanswerable_only": 0.8576,
+        "unanswerable_answer_rate": 0.684,
+        "ground_truth_unanswerable_share": 0.448,
+        "unanswerable_precision": 0.5439,
+        "unanswerable_recall": 0.8304
+      }
+    },
+    "random144_s2": {
+      "kind": "random",
+      "seed": 2,
+      "n_ok": 1000,
+      "vqa_acc_in_summary_json": 0.6352,
+      "answerability": {
+        "n_answerable": 552,
+        "n_ground_truth_unanswerable": 448,
+        "n_answerability_unknown": 0,
+        "vqa_acc_answerable_only": 0.4286,
+        "vqa_acc_ground_truth_unanswerable_only": 0.8897,
+        "unanswerable_answer_rate": 0.708,
+        "ground_truth_unanswerable_share": 0.448,
+        "unanswerable_precision": 0.548,
+        "unanswerable_recall": 0.8661
+      }
+    }
+  }
+}

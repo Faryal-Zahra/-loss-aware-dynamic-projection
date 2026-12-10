@@ -1,0 +1,13 @@
+{
+ "_public_copy": {
+  "note": "Redacted copy: local paths, approver identity and git file lists removed; no result or fingerprint value changed.",
+  "original_file": "posthoc_sr_hrr_freeze.json",
+  "original_sha256": "41b1106dbdf0713c450b56504a520d9c7ab40578f13bc4bfaac3c26d8bb829a8"
+ },
+ "split": "final",
+ "run_fingerprint": "f6a7f213cbe082af581b737554453353d10ee31e34490d826b0cb4f38cc3f1ce",
+ "approved_by": "project owner (approval given in a Claude Code session)",
+ "approved_on": "2026-12-09",
+ "note": "POST-HOC, EXPLORATORY: the VQAv2 development and final results had already been seen. Fixed parameters, nothing tuned.",
+ "written_by": "Claude Code, on that request; the file was not typed by the approver"
+}
