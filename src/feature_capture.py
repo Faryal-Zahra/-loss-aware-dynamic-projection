@@ -19,6 +19,10 @@ layer or strategy is.  (The earlier hook took the vision tower's
 The vision tower's ``last_hidden_state`` (final layer, CLS removed) is also
 recorded as ``E_final``: it is what CLIP's ``ln_post`` + ``proj`` expect, and
 the relevance scorer uses it (audit H3).  It is never used as E.
+
+``H`` is ``hidden_states[-2]`` WITH the CLS token (1 + N, width): the input of the tower's LAST block, whatever feature
+layer the projector uses.  The ClearCLIP / MaskCLIP-style relevance (``relevance_scorer.DenseRelevanceScorer``) re-runs
+that last block on it.  It is only recorded when the vision tower returned its hidden states (LLaVA requests them).
 """
 
 from __future__ import annotations
@@ -54,6 +58,7 @@ class LlavaFeatureCapture:
       cap.E        (N, dv)  projector input  — same as the cache's E
       cap.T        (N, dt)  projector output — same as the cache's T
       cap.E_final  (N, dv)  vision tower final layer, CLS removed (for relevance)
+      cap.H        (1+N, dv) vision tower hidden_states[-2] WITH CLS = input of the last block (dense relevance); None if unavailable
       cap.n_calls  number of projector calls seen (1 for one image + KV-cached decoding)
 
     Tensors are detached, moved to CPU and kept in their original dtype unless
@@ -68,6 +73,7 @@ class LlavaFeatureCapture:
         self.E: Optional[Tensor] = None
         self.T: Optional[Tensor] = None
         self.E_final: Optional[Tensor] = None
+        self.H: Optional[Tensor] = None
         self.n_calls = 0
 
     def _prep(self, x: Tensor) -> Tensor:
@@ -88,6 +94,9 @@ class LlavaFeatureCapture:
         def on_vision(module, inputs, output):
             if self.E_final is None and getattr(output, "last_hidden_state", None) is not None:
                 self.E_final = self._prep(output.last_hidden_state[:, 1:])
+            hs = getattr(output, "hidden_states", None)
+            if self.H is None and hs is not None and len(hs) >= 2:
+                self.H = self._prep(hs[-2])                # input of the last block, CLS first
 
         self._hooks.append(pj.register_forward_hook(on_projector))
         self._hooks.append(vt.register_forward_hook(on_vision))

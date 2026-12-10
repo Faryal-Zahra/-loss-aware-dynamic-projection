@@ -13,7 +13,8 @@ Glue between the LLaVA runner and the ScoreEngine, nothing more::
                                                   L, R, L̄, R̄, S  for every patch (576)
 
 * The runner is any object with ``prepare(image, question)`` and
-  ``extract_features(prepared)`` returning something with ``E``, ``T``, ``X``
+  ``extract_features(prepared)`` returning something with ``E``, ``T``, ``X`` (and optionally ``H``,
+  the tower's pre-last-block tokens with CLS, which the dense ClearCLIP / MaskCLIP relevance reads)
   (``LlavaRunner`` from ``src/llava_runner.py``); this module does not import it.
   The runner keeps the prepared prompt, so ``runner.generate_from_tokens(T')`` can
   follow a ``score`` call on the same query.
@@ -100,6 +101,10 @@ class RunnerScorer:
             raise TypeError(f"engine must be a ScoreEngine; got {type(engine).__name__}")
         self.runner = runner
         self.engine = engine
+        if engine.needs_pre_last_block:                       # ClearCLIP / MaskCLIP relevance: LLaVA's own last vision block
+            if getattr(runner, "model", None) is None:
+                raise TypeError("a dense relevance variant needs the runner's LLaVA model (runner.model) to read its last vision block")
+            engine.bind_vision_tower(runner)
 
     # ------------------------------------------------------------------
     @classmethod
@@ -150,5 +155,6 @@ class RunnerScorer:
         if expected and not (E.shape[0] == T.shape[0] == X.shape[0] == expected):
             raise ValueError(f"expected {expected} patches from the runner; got E {tuple(E.shape)}, "
                              f"T {tuple(T.shape)}, X {tuple(X.shape)}")
-        scores = self.engine.score(E, T, X, question)
+        H = getattr(feats, "H", None)                         # hidden_states[-2] with CLS; only the dense relevance variants read it
+        scores = self.engine.score(E, T, X, question) if H is None else self.engine.score(E, T, X, question, H=H)
         return ScoredImage(E=E, T=T, X=X, scores=scores, prepared_ref=_state_ref(prepared))
