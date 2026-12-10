@@ -1,0 +1,83 @@
+{
+  "builder": "scripts/build_vqav2_splits.py",
+  "builder_sha256": "4795038149bd9313753ae2e06e95569344699d8ac478bf21736c909b3f0a9aa2",
+  "inputs_sha256": {
+    "dev_images.csv": "3f1063d6abbae9d921ff046cd3f4edf15a24272a6ac6a99ff6b5ec1dc2681095",
+    "dev_questions.csv": "9ec32d6ca6e9e432333c8c6929077e68abacbee6d5ea181baaad75936aaf1779",
+    "final_images.csv": "37dd5ec36aaf09e9123a6f63eb9c5600e3d5aed51e41baad22dc59bcc45ef335",
+    "final_questions.csv": "dc34807760e7c9ffcfa668d0a0f961b32244cd516719f4b5c355a33b810e6db3",
+    "questions": "f34d9c9909dea76700d361baddd63dd47b4494945097459b542d9fe840244811",
+    "annotations": "0564650e712b34c246e4ad142894692bf2e45dee8e9cc6ebb2cedbe85731c4bf"
+  },
+  "outputs": {
+    "dev": {
+      "file": "splits/dev/records.json",
+      "sha256": "07ad96f41230a8cd70a3f18209d95abbf559444fbe440c3827b20c24ba1bccd0",
+      "bytes": 607773,
+      "images": 500,
+      "questions": 2665,
+      "answers": 26650,
+      "answer_types": {
+        "number": 364,
+        "other": 1315,
+        "yes/no": 986
+      },
+      "indices_sha256": {
+        "all": "b278c1e2d361fb6e54f6bb5b5aafb24a727746d651caf29ad4e147fdbb4cbcdb",
+        "one_per_image": "da5d84b7cce168cdf87f0302b76cb6c0ebf330ff163976100a73f966b394593c"
+      }
+    },
+    "final": {
+      "file": "splits/final/records.json",
+      "sha256": "92dbf672959cec987c196d797364c665fc09ee710967512713391153900c2086",
+      "bytes": 2886413,
+      "images": 2417,
+      "questions": 12697,
+      "answers": 126970,
+      "answer_types": {
+        "number": 1805,
+        "other": 6229,
+        "yes/no": 4663
+      },
+      "indices_sha256": {
+        "all": "fa00d916872f32c282cf751b5940d8083296b12dd6daf22c7bd010901dc6d9b4",
+        "one_per_image": "4c0d760fa9af063f46d86cf199dd3631ce7817cee5909f61933ff08c47dc6700"
+      }
+    }
+  },
+  "combined_questions": 214354,
+  "combined_questions_in_neither_split": 198992,
+  "checks_passed": [
+    "inputs match the pinned sha256",
+    "questions: question ids unique in the combined file",
+    "annotations: question ids unique in the combined file",
+    "every question has exactly one annotation",
+    "dev: image ids unique",
+    "dev: question ids unique",
+    "final: image ids unique",
+    "final: question ids unique",
+    "splits share no image",
+    "splits share no question",
+    "dev: every listed question belongs to its image and to this split",
+    "dev: every record has a question and 10 non-empty answers",
+    "dev: answer types match the manifest",
+    "dev: all questions of its images are present, no other",
+    "dev: every image has at least one question",
+    "dev: per-image question counts match the manifest",
+    "dev: expected image and question counts",
+    "final: every listed question belongs to its image and to this split",
+    "final: every record has a question and 10 non-empty answers",
+    "final: answer types match the manifest",
+    "final: all questions of its images are present, no other",
+    "final: every image has at least one question",
+    "final: per-image question counts match the manifest",
+    "final: expected image and question counts",
+    "dev: file read back keeps the manifest order",
+    "dev: file read back equals the combined source, field by field",
+    "final: file read back keeps the manifest order",
+    "final: file read back equals the combined source, field by field",
+    "files read back share no image",
+    "files read back share no question",
+    "inputs unchanged after building"
+  ]
+}
